@@ -446,25 +446,26 @@
     </dialog>
 
     <!-- 図・表・グラフ・写真の取り出し -->
-    <details id="figures-card" class="no-print bg-white rounded-xl border border-slate-200 shadow-sm">
-      <summary class="cursor-pointer select-none px-6 py-4 flex items-center justify-between gap-3">
-        <span>
-          <span class="text-base font-bold text-slate-900">図・表・グラフ・写真を取り出す</span>
-          <span class="block text-xs text-slate-500 mt-0.5">取り込んだ画像・PDF・Word・Excelから、図や表らしい部分を切り出して保存できます</span>
-        </span>
+    <section id="figures-card" class="no-print bg-white rounded-xl border-2 border-slate-200 p-5 shadow-sm flex flex-col gap-3.5">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded-lg bg-teal-100 text-teal-800 text-xs font-bold shrink-0 whitespace-nowrap">図表</span>
+          <h2 class="font-bold text-slate-800">図・表・グラフ・写真を取り出す</h2>
+        </div>
         <span id="fig-count" class="text-xs font-bold text-indigo-600 whitespace-nowrap"></span>
-      </summary>
-      <div class="px-6 pb-6 space-y-4">
-        <div class="flex flex-wrap items-center gap-2">
+      </div>
+      <p class="text-xs text-slate-500 bg-slate-50 px-3 py-2 rounded-lg border border-slate-100 leading-relaxed">
+        上で取り込んだ画像・PDF・Word・Excelから、図や表らしい部分を自動で見つけて切り出します。「探す」を押すと一覧に並び、<strong>画像として保存</strong>（1点ずつ／ZIPでまとめて）したり、表の中身を<strong>文字として読み取る</strong>対象に加えたりできます。
+      </p>
+      <div class="flex flex-wrap items-center gap-2">
           <button id="fig-find" type="button" class="text-sm bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold px-4 py-2.5 rounded-xl transition disabled:opacity-40">取り込んだ画像・PDFから探す</button>
           <button id="fig-zip" type="button" class="text-sm bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-bold px-4 py-2.5 rounded-xl transition disabled:opacity-40" disabled>表示中をまとめて保存（ZIP）</button>
           <span id="fig-status" class="text-xs text-slate-500"></span>
         </div>
-        <div id="fig-filters" class="flex flex-wrap gap-1.5"></div>
-        <div id="fig-gallery" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"></div>
+        <div id="fig-filters" class="flex flex-wrap gap-1.5 empty:hidden"></div>
+        <div id="fig-gallery" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 empty:hidden"></div>
         <p class="text-[11px] text-slate-500 leading-relaxed">※線・色・文字の形から「らしいもの」を探す機能で、すべてを見つけられるとは限りません。枠のない淡い色の図などは見つからないことがあり、文字だけの囲みを取り違えることもあります。違うものは「×」で外せます。処理はブラウザ内だけで行い、画像は外部へ送信しません。Wordの表は、文字として読み込まれます。</p>
-      </div>
-    </details>
+    </section>
 
     <!-- チェック実行ボタン -->
     <div class="no-print flex justify-center">

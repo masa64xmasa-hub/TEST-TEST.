@@ -92,7 +92,7 @@
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <div class="flex flex-wrap items-center gap-2 max-w-full">
         <button id="btn-gen-sample-img" type="button" class="text-xs sm:text-sm bg-amber-50 hover:bg-amber-100 active:bg-amber-200 text-amber-800 border border-amber-200 font-medium px-3 py-2 rounded-xl transition inline-flex items-center gap-1.5">
           <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -112,6 +112,7 @@
 
   <!-- メインコンテンツ -->
   <main class="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
 
     <!-- ローカル処理の明記 -->
     <div class="no-print rounded-xl border-2 border-emerald-300 bg-emerald-50 px-4 py-3 flex items-start gap-3">
@@ -166,15 +167,15 @@
 
       <!-- 漢字・誤字チェックの詳細設定 -->
       <div class="flex flex-wrap items-start gap-3 border-t border-slate-100 pt-3">
-        <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+        <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 max-w-full">
           <span class="whitespace-nowrap">漢字・誤字チェックの厳しさ</span>
-          <select id="select-strictness" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <select id="select-strictness" class="min-w-0 max-w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
             <option value="strict">厳格（表記ゆれ・漢字/ひらがな推奨・文末の句点も指摘）</option>
             <option value="standard">標準（明らかな誤りのみ指摘）</option>
           </select>
         </label>
 
-        <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+        <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 max-w-full">
           <span class="whitespace-nowrap">教科別の用語辞書</span>
           <select id="select-subject" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
             <option value="all">すべての教科</option>
@@ -437,6 +438,7 @@
     <div id="progress-box" class="no-print hidden bg-indigo-50 border border-indigo-200 rounded-xl p-5 text-center space-y-2.5">
       <p id="progress-text" class="text-sm font-bold text-indigo-800">解析を実行中です...</p>
       <p class="text-xs text-indigo-600">画像を読み取る場合、初回は日本語OCRデータの読み込みに数十秒かかることがあります。</p>
+      <p id="progress-survey" class="hidden text-xs text-indigo-700 pt-1">待ち時間のあいだに、よろしければ<a data-survey href="#" target="_blank" rel="noopener" class="font-bold underline">1分のアンケート</a>にご協力ください。<button id="progress-survey-off" type="button" class="ml-2 text-indigo-400 hover:text-indigo-700 underline">今回は表示しない</button></p>
       <div class="w-full max-w-md mx-auto bg-indigo-200 rounded-full h-2.5 overflow-hidden">
         <div id="progress-bar" class="bg-indigo-600 h-2.5 rounded-full transition-all duration-300" style="width: 30%"></div>
       </div>
@@ -685,6 +687,7 @@
     <p class="space-x-3">
       <a href="privacy.html" class="underline hover:text-slate-700">プライバシーポリシー</a>
       <a href="terms.html" class="underline hover:text-slate-700">利用規約</a>
+      <a data-survey href="#" target="_blank" rel="noopener" class="hidden font-bold text-amber-700 underline hover:text-amber-900">アンケート（1分）</a>
       <a id="link-feedback" href="#" target="_blank" rel="noopener" class="hidden underline hover:text-slate-700">ご意見・不具合の報告</a>
     </p>
     <p><strong>標準のローカル処理では、入力した内容は外部に送信・保存されず、お使いのブラウザ内で処理されます（AIチェックを選んだ場合を除く）。</strong></p>
@@ -798,6 +801,29 @@
     {
       const aiUrl = SITE_CONFIG.proInterestUrl || SITE_CONFIG.feedbackUrl;
       if (aiUrl) { const a = document.getElementById('link-ai-interest'); a.href = aiUrl; a.classList.remove('hidden'); }
+    }
+
+    // ---- アンケートの案内：校正などの待ち時間が長いときだけ、進行表示の中に控えめに出す ----
+    {
+      const surveyUrl = SITE_CONFIG.proInterestUrl || SITE_CONFIG.feedbackUrl;
+      const ss = { get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { /* 保存できなくても動作に影響しない */ } } };
+      if (surveyUrl) {
+        document.querySelectorAll('[data-survey]').forEach(a => { a.href = surveyUrl; a.classList.remove('hidden'); });
+        const note = document.getElementById('progress-survey');
+        let timer = null;
+        const sync = () => {
+          clearTimeout(timer);
+          if (el.progressBox.classList.contains('hidden')) { note.classList.add('hidden'); return; }
+          if (ss.get('tt_survey_off') === '1') return;
+          // すぐ終わる処理では出さない。4秒以上かかったときだけ表示する
+          timer = setTimeout(() => { if (!el.progressBox.classList.contains('hidden')) note.classList.remove('hidden'); }, 4000);
+        };
+        new MutationObserver(sync).observe(el.progressBox, { attributes: true, attributeFilter: ['class'] });
+        note.addEventListener('click', e => {
+          if (e.target.closest('#progress-survey-off')) { ss.set('tt_survey_off', '1'); note.classList.add('hidden'); }
+          else if (e.target.closest('a')) ss.set('tt_survey_off', '1');   // 開いてくれた人には、もう出さない
+        });
+      }
     }
 
     // ---- AIによる高精度チェック（有料） ----

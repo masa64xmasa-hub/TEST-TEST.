@@ -213,7 +213,7 @@
       <div id="dropzone-question" class="bg-white rounded-xl border-2 border-slate-200 p-5 shadow-sm flex flex-col gap-3.5 transition">
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div class="flex items-center gap-2">
-            <span class="px-2.5 py-1 rounded-lg bg-blue-100 text-blue-800 text-xs font-bold">問題用紙</span>
+            <span class="px-2.5 py-1 rounded-lg bg-blue-100 text-blue-800 text-xs font-bold shrink-0 whitespace-nowrap">問題用紙</span>
             <h2 class="font-bold text-slate-800">問題文のテキスト・画像・PDF</h2>
           </div>
           <label class="cursor-pointer text-xs bg-blue-50 hover:bg-blue-100 active:bg-blue-200 text-blue-700 font-medium px-3 py-2 rounded-xl border border-blue-200 transition inline-flex items-center gap-1.5">
@@ -262,7 +262,7 @@
       <div id="dropzone-answer" class="bg-white rounded-xl border-2 border-slate-200 p-5 shadow-sm flex flex-col gap-3.5 transition">
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div class="flex items-center gap-2">
-            <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">解答用紙</span>
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold shrink-0 whitespace-nowrap">解答用紙</span>
             <h2 class="font-bold text-slate-800">解答欄のテキスト・画像</h2>
           </div>
           <label class="cursor-pointer text-xs bg-emerald-50 hover:bg-emerald-100 active:bg-emerald-200 text-emerald-700 font-medium px-3 py-2 rounded-xl border border-emerald-200 transition inline-flex items-center gap-1.5">
@@ -309,49 +309,91 @@
 
     </section>
 
-    <!-- 正答・模範解答（任意） -->
-    <details id="dropzone-key" class="no-print bg-white rounded-xl border-2 border-slate-200 px-5 py-3 shadow-sm">
-      <summary class="text-sm font-bold text-slate-800 cursor-pointer select-none">正答・模範解答を入力して照合する（任意）</summary>
-      <div class="mt-3 space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="text-xs text-slate-500">「問1 イ」の形式が基本ですが、「1 (1) ア (2) イ」のような書き方や、1行に複数の答え、表（タブ・「|」区切り）からの貼り付けも自動で整形します。大問ごとに「【大問1】」の行を入れると確実です。画像・PDFを追加すると文字を読み取って照合に使います（この枠にドラッグ＆ドロップも可）。</p>
-          <button id="btn-key-sample" type="button" class="text-xs bg-amber-50 hover:bg-amber-100 text-amber-800 font-medium px-3 py-2 rounded-xl border border-amber-200 transition">サンプル模範解答を入力</button>
-          <label class="cursor-pointer text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium px-3 py-2 rounded-xl border border-indigo-200 transition">
-            <span>画像・PDF・Word・Excel・txtを追加</span>
-            <input id="file-key" type="file" accept="image/*,application/pdf,.pdf,.txt,.csv,.tsv,.md,.docx,.doc,.xlsx,.xls,.xlsm,.ods" multiple class="hidden" />
-          </label>
+    <!-- 入力エリア2段目：正答・模範解答／前回のテスト（どちらも任意。上の2つと同じ作り） -->
+    <section class="no-print grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <!-- 左：正答・模範解答 -->
+      <div id="dropzone-key" class="bg-white rounded-xl border-2 border-slate-200 p-5 shadow-sm flex flex-col gap-3.5 transition">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-1 rounded-lg bg-violet-100 text-violet-800 text-xs font-bold shrink-0 whitespace-nowrap">模範解答</span>
+            <h2 class="font-bold text-slate-800">正答のテキスト・画像・PDF <span class="text-xs font-normal text-slate-500">（任意）</span></h2>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="btn-key-sample" type="button" class="text-xs bg-amber-50 hover:bg-amber-100 text-amber-800 font-medium px-3 py-2 rounded-xl border border-amber-200 transition">サンプルを入力</button>
+            <label class="cursor-pointer text-xs bg-violet-50 hover:bg-violet-100 active:bg-violet-200 text-violet-700 font-medium px-3 py-2 rounded-xl border border-violet-200 transition inline-flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+              <span>画像・PDF・Word・Excel・txtを追加</span>
+              <input id="file-key" type="file" accept="image/*,application/pdf,.pdf,.txt,.csv,.tsv,.md,.docx,.doc,.xlsx,.xls,.xlsm,.ods" multiple class="hidden" />
+            </label>
+          </div>
         </div>
-        <textarea id="text-key" rows="6" placeholder="【大問1】&#10;問1 イ&#10;問2 葉緑体&#10;&#10;【大問2】&#10;問1 北海道" class="w-full px-3 py-2 text-xs sm:text-sm leading-relaxed font-mono-editor border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"></textarea>
+
+        <p class="text-xs text-slate-500 bg-slate-50 px-3 py-2 rounded-lg border border-slate-100">
+          「問1 イ」の形式が基本です。「1 (1) ア (2) イ」のような書き方、1行に複数の答え、表（タブ・「|」区切り）からの貼り付けも自動で整形します。大問ごとに「【大問1】」の行を入れると確実です。画像・PDF・Word・Excel・txtのドラッグ＆ドロップ、またはこの枠内で <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[11px] font-mono">Ctrl+V</kbd> で画像を直接貼り付けられます。
+        </p>
+
+        <div class="relative flex rounded-xl border border-slate-300 overflow-hidden focus-within:ring-2 focus-within:ring-violet-500 bg-white">
+          <div id="lines-key" aria-hidden="true" class="line-numbers select-none bg-slate-50 text-slate-400 text-right py-3.5 px-2.5 text-xs sm:text-sm leading-relaxed font-mono-editor border-r border-slate-200 overflow-y-hidden w-10 shrink-0">1</div>
+          <div class="hl-wrap">
+            <div id="hl-key" aria-hidden="true" class="hl-backdrop py-3.5 px-3 text-xs sm:text-sm leading-relaxed font-mono-editor"></div>
+            <textarea id="text-key" rows="9" placeholder="【大問1】&#10;問1 イ&#10;問2 葉緑体&#10;&#10;【大問2】&#10;問1 北海道" class="hl-textarea w-full py-3.5 px-3 text-xs sm:text-sm leading-relaxed font-mono-editor focus:outline-none resize-y border-0"></textarea>
+          </div>
+        </div>
+
         <div id="preview-key" class="flex flex-wrap gap-3 empty:hidden"></div>
-        <details class="bg-indigo-50/50 border border-indigo-100 rounded-xl px-3 py-2">
-          <summary class="text-xs font-medium text-indigo-800 cursor-pointer select-none">画像・PDFから読み取った模範解答（確認・修正できます）</summary>
+        <details id="details-ocr-key" class="bg-violet-50/50 border border-violet-100 rounded-xl px-3 py-2">
+          <summary class="text-xs font-medium text-violet-800 cursor-pointer select-none">画像から読み取ったテキスト（確認・修正できます）</summary>
           <div class="mt-2 space-y-2">
-            <button id="btn-ocr-key" type="button" class="text-xs bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 font-medium px-3 py-1.5 rounded-lg transition">読み取る（やり直す）</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-ocr-key" type="button" class="text-xs bg-white hover:bg-violet-50 text-violet-700 border border-violet-200 font-medium px-3 py-1.5 rounded-lg transition">画像を読み取る（やり直す）</button>
+              <span class="text-[11px] text-slate-500">読み取りの誤りはここで直してください。照合はこの内容で行われます。</span>
+            </div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <div id="ocr-imgs-key" class="max-h-[22rem] overflow-auto space-y-2 bg-slate-100 rounded-xl p-2 text-xs text-slate-400"></div>
-            <textarea id="ocr-key" rows="12" placeholder="画像・PDFを追加して「校正・整合性チェック」を実行すると、読み取った文字がここに表示されます。" class="w-full px-3 py-2 text-xs leading-relaxed font-mono-editor border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"></textarea>
+              <div id="ocr-imgs-key" class="max-h-[26rem] overflow-auto space-y-2 bg-slate-100 rounded-xl p-2 text-xs text-slate-400"></div>
+              <div class="flex rounded-xl border border-slate-300 overflow-hidden bg-white">
+                <div class="hl-wrap">
+                  <div id="hl-ocr-key" aria-hidden="true" class="hl-backdrop py-3 px-3 text-xs leading-relaxed font-mono-editor"></div>
+                  <textarea id="ocr-key" rows="14" placeholder="画像・PDFを追加して「校正・整合性チェック」を実行すると、読み取った文字がここに表示されます。" class="hl-textarea w-full py-3 px-3 text-xs leading-relaxed font-mono-editor focus:outline-none resize-y border-0"></textarea>
+                </div>
+              </div>
             </div>
           </div>
         </details>
       </div>
-    </details>
 
-    <!-- 前回のテストとの差分（任意） -->
-    <details id="prev-card" class="no-print bg-white rounded-xl border border-slate-200 px-5 py-3 shadow-sm">
-      <summary class="text-sm font-bold text-slate-800 cursor-pointer select-none">前回のテストとの差分を確認する（任意）</summary>
-      <div class="mt-3 space-y-2">
-        <p class="text-xs text-slate-500 leading-relaxed">去年や前回の問題用紙のテキストを貼り付けると、今回のテストで「追加・変更・削除された行」を一覧にします。使い回しのテストで、うっかり変えた箇所の確認に使えます（結果の「確度が低い指摘」に表示されます）。</p>
-        <div class="flex flex-wrap items-center gap-2">
-          <label class="cursor-pointer text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-2 rounded-xl border border-slate-300 transition inline-flex items-center gap-1.5">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0-12l-4 4m4-4l4 4"/></svg>
-            <span>ファイルから読み込む</span>
+      <!-- 右：前回のテスト（差分の確認） -->
+      <div id="prev-card" class="bg-white rounded-xl border-2 border-slate-200 p-5 shadow-sm flex flex-col gap-3.5 transition">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold shrink-0 whitespace-nowrap">前回のテスト</span>
+            <h2 class="font-bold text-slate-800">前回の問題用紙（差分の確認） <span class="text-xs font-normal text-slate-500">（任意）</span></h2>
+          </div>
+          <label class="cursor-pointer text-xs bg-amber-50 hover:bg-amber-100 active:bg-amber-200 text-amber-800 font-medium px-3 py-2 rounded-xl border border-amber-200 transition inline-flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <span>画像・PDF・Word・Excel・txtを追加</span>
             <input id="file-prev" type="file" accept="image/*,application/pdf,.pdf,.txt,.csv,.tsv,.md,.docx,.doc,.xlsx,.xls,.xlsm,.ods" multiple class="hidden" />
           </label>
-          <span class="text-[11px] text-slate-500">画像・PDF・Word（docx）・Excel（xlsx/xls/csv）・txtに対応。ドラッグ＆ドロップも使えます。</span>
         </div>
-        <textarea id="text-prev" rows="5" placeholder="前回の問題用紙のテキストをここに貼り付けます" class="w-full px-3 py-2 text-xs sm:text-sm leading-relaxed font-mono-editor border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"></textarea>
+
+        <p class="text-xs text-slate-500 bg-slate-50 px-3 py-2 rounded-lg border border-slate-100">
+          去年や前回の問題用紙のテキストを貼り付けると、今回のテストで「追加・変更・削除された行」を一覧にします。使い回しのテストで、うっかり変えた箇所の確認に使えます（結果の「確度が低い指摘」に表示されます）。画像・PDF・Word・Excel・txtのドラッグ＆ドロップにも対応し、画像・PDFは文字を読み取ってこの欄に入れます。
+        </p>
+
+        <div class="relative flex rounded-xl border border-slate-300 overflow-hidden focus-within:ring-2 focus-within:ring-amber-500 bg-white">
+          <div id="lines-prev" aria-hidden="true" class="line-numbers select-none bg-slate-50 text-slate-400 text-right py-3.5 px-2.5 text-xs sm:text-sm leading-relaxed font-mono-editor border-r border-slate-200 overflow-y-hidden w-10 shrink-0">1</div>
+          <div class="hl-wrap">
+            <div id="hl-prev" aria-hidden="true" class="hl-backdrop py-3.5 px-3 text-xs sm:text-sm leading-relaxed font-mono-editor"></div>
+            <textarea id="text-prev" rows="9" placeholder="前回の問題用紙のテキストをここに貼り付けてください..." class="hl-textarea w-full py-3.5 px-3 text-xs sm:text-sm leading-relaxed font-mono-editor focus:outline-none resize-y border-0"></textarea>
+          </div>
+        </div>
       </div>
-    </details>
+
+    </section>
 
     <!-- チェック方法の選択（AIチェックは AI_CONFIG.apiBase を設定すると有効になります） -->
     <section id="mode-card" class="no-print rounded-xl border border-slate-200 bg-white px-5 py-4 space-y-3">
@@ -730,6 +772,8 @@
       textA: document.getElementById('text-answer'),
       linesQ: document.getElementById('lines-question'),
       linesA: document.getElementById('lines-answer'),
+      linesK: document.getElementById('lines-key'),
+      linesP: document.getElementById('lines-prev'),
       fileQ: document.getElementById('file-question'),
       fileA: document.getElementById('file-answer'),
       previewQ: document.getElementById('preview-question'),
@@ -1014,6 +1058,8 @@
     function updateEditorUI() {
       updateLineNumbers(el.textQ, el.linesQ);
       updateLineNumbers(el.textA, el.linesA);
+      updateLineNumbers(el.textKey, el.linesK);
+      updateLineNumbers(el.textPrev, el.linesP);
 
       const qChars = el.textQ.value.length;
       const qLines = el.textQ.value ? el.textQ.value.split(/\r?\n/).length : 0;
@@ -1028,6 +1074,10 @@
     el.textA.addEventListener('input', updateEditorUI);
     el.textQ.addEventListener('scroll', () => { el.linesQ.scrollTop = el.textQ.scrollTop; });
     el.textA.addEventListener('scroll', () => { el.linesA.scrollTop = el.textA.scrollTop; });
+    el.textKey.addEventListener('input', updateEditorUI);
+    el.textPrev.addEventListener('input', updateEditorUI);
+    el.textKey.addEventListener('scroll', () => { el.linesK.scrollTop = el.textKey.scrollTop; });
+    el.textPrev.addEventListener('scroll', () => { el.linesP.scrollTop = el.textPrev.scrollTop; });
 
     el.chkScore.addEventListener('change', () => {
       el.inputScore.disabled = !el.chkScore.checked;
@@ -1695,6 +1745,10 @@
     document.getElementById('file-prev').addEventListener('change', e => { importFilesToTextarea(el.textPrev, e.target.files, '前回版'); e.target.value = ''; });
     (function () {
       const card = document.getElementById('prev-card');
+      card.addEventListener('paste', e => {
+        const files = [...(e.clipboardData?.items || [])].filter(it => it.type.startsWith('image/')).map(it => it.getAsFile()).filter(Boolean);
+        if (files.length) { e.preventDefault(); importFilesToTextarea(el.textPrev, files, '前回版'); }
+      });
       card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('ring-2', 'ring-indigo-300'); });
       card.addEventListener('dragleave', () => card.classList.remove('ring-2', 'ring-indigo-300'));
       card.addEventListener('drop', e => {
@@ -1737,6 +1791,7 @@
     el.fileA.addEventListener('change', (e) => { addImages('answer', e.target.files); e.target.value = ''; });
     document.getElementById('btn-key-sample').addEventListener('click', () => {
       el.textKey.value = SAMPLE_KEY;
+      updateEditorUI();
       saveStateDebounced();
       showToast('サンプル模範解答を入力しました（付属のサンプル問題と一緒に試せます）');
     });
@@ -1900,6 +1955,7 @@
       el.textKey.value = '';
       el.textPrev.value = '';
       el.ocrK.value = '';
+      updateEditorUI();
       state.keyImages = [];
       renderPreviews('key');
       state.marks = {};
@@ -2136,6 +2192,7 @@
         if (d.subject) el.selectSubject.value = d.subject;
         if (el.ocrQ.value.trim()) el.ocrQ.closest('details').open = true;
         if (el.ocrA.value.trim()) el.ocrA.closest('details').open = true;
+        if (el.ocrK.value.trim()) el.ocrK.closest('details').open = true;
       } catch (e) { /* 壊れた保存データは無視する */ }
     }
 

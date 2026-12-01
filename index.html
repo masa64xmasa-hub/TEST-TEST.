@@ -64,6 +64,37 @@
     .hl-whole.hl-error { background: rgba(244, 63, 94, .14); }
     .hl-whole.hl-warn { background: rgba(245, 158, 11, .18); }
     .print-only { display: none; }
+        /* ---- 印刷用の解答用紙 ---- */
+    .sheet-page { width: 210mm; max-width: 100%; margin: 0 auto; background: #fff; box-shadow: 0 2px 12px rgba(15,23,42,.25); padding: 12mm; box-sizing: border-box; }
+    .sa-wrap { color: #111; font-family: 'Noto Sans JP', sans-serif; font-size: 10.5pt; line-height: 1.35; padding-right: 2px; box-sizing: border-box; }
+    .sa-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 8px; }
+    .sa-title { font-size: 15pt; font-weight: 700; }
+    .sa-name { display: flex; align-items: flex-end; gap: 6px; font-size: 10.5pt; flex-wrap: wrap; }
+    .sa-line { display: inline-block; min-width: 34mm; border-bottom: 1px solid #111; height: 1.25em; }
+    .sa-score { border: 1.5px solid #111; padding: 3px 10px; margin-left: 8px; white-space: nowrap; }
+    .sa-blank { display: inline-block; min-width: 16mm; }
+    .sa-block { margin-top: 10px; }
+    .sa-sec { font-weight: 700; font-size: 11pt; margin: 0 0 4px; break-after: avoid; }
+    .sa-note { font-weight: 400; font-size: 9pt; color: #444; margin-left: 4px; }
+    .sa-grid { display: block; }
+    .sa-grid.two { column-count: 2; column-gap: 8mm; }
+    .sa-row { display: grid; grid-template-columns: 11mm 1fr 11mm; border: 1px solid #111; margin-top: -1px; margin-right: 1.5px; min-height: 9.5mm; break-inside: avoid; background: #fff; }
+    .sa-grid.has-score .sa-row { grid-template-columns: 11mm 1fr 11mm 13mm; }
+    .sa-no { border-right: 1px solid #111; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+    .sa-ans { padding: 2px 6px; display: flex; align-items: center; }
+    .sa-ch { display: flex; gap: 5mm; }
+    .sa-ch > span { display: inline-block; min-width: 1.6em; text-align: center; }
+    .sa-pt { border-left: 1px solid #111; font-size: 8pt; color: #444; text-align: right; padding: 2px 3px; align-self: stretch; display: flex; align-items: flex-end; justify-content: flex-end; }
+    .sa-sc { border-left: 1px solid #111; }
+    @media print {
+      body.print-sheet > *:not(#sheet-modal) { display: none !important; }
+      body.print-sheet #sheet-modal { position: static !important; display: block !important; background: none !important; padding: 0 !important; overflow: visible !important; }
+      body.print-sheet #sheet-modal > div { box-shadow: none !important; max-width: none !important; border-radius: 0 !important; margin: 0 !important; overflow: visible !important; }
+      body.print-sheet .sheet-toolbar { display: none !important; }
+      body.print-sheet .sheet-body { padding: 0 !important; background: #fff !important; }
+      body.print-sheet .sheet-page { width: auto !important; max-width: none !important; box-shadow: none !important; padding: 0 !important; }
+      body.print-sheet { background: #fff !important; font-size: 11px; }
+    }
     @media print {
       @page { size: A4; margin: 12mm; }
       .no-print { display: none !important; }
@@ -278,6 +309,14 @@
           テキスト入力、画像・PDF・Word（docx）・Excel（xlsx/xls/csv）・txtのドラッグ＆ドロップ（PDF・Word・Excelは、中の図・グラフ・写真も取り出して文字を読み取ります。txtは文字のみ）、またはこの枠内で <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[11px] font-mono">Ctrl+V</kbd> で画像を直接貼り付けられます。
         </p>
 
+        <div id="auto-answer-bar" class="flex flex-wrap items-center gap-x-3 gap-y-2 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
+          <span class="text-xs font-bold text-emerald-900">問題用紙から解答用紙をつくる</span>
+          <button id="btn-gen-answer" type="button" class="text-xs bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-medium px-3 py-1.5 rounded-lg transition disabled:opacity-40">解答欄のテキストを生成</button>
+          <button id="btn-print-sheet" type="button" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-3 py-1.5 rounded-lg transition disabled:opacity-40">印刷用の解答用紙を作る</button>
+          <label class="inline-flex items-center gap-1.5 text-xs text-emerald-900 cursor-pointer select-none"><input id="chk-auto-answer" type="checkbox" checked class="rounded border-emerald-300" />問題用紙を貼ったら自動で生成する</label>
+          <span id="auto-answer-status" class="text-xs text-emerald-800"></span>
+        </div>
+
         <div class="relative flex rounded-xl border border-slate-300 overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500 bg-white">
           <div id="lines-answer" aria-hidden="true" class="line-numbers select-none bg-slate-50 text-slate-400 text-right py-3.5 px-2.5 text-xs sm:text-sm leading-relaxed font-mono-editor border-r border-slate-200 overflow-y-hidden w-10 shrink-0">1</div>
           <div class="hl-wrap">
@@ -460,6 +499,7 @@
       <div class="flex flex-wrap items-center gap-2">
           <button id="fig-find" type="button" class="text-sm bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold px-4 py-2.5 rounded-xl transition disabled:opacity-40">取り込んだ画像・PDFから探す</button>
           <button id="fig-zip" type="button" class="text-sm bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-bold px-4 py-2.5 rounded-xl transition disabled:opacity-40" disabled>表示中をまとめて保存（ZIP）</button>
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none"><input id="fig-auto" type="checkbox" checked class="rounded border-slate-300" />チェック実行時に自動で取り出す</label>
           <span id="fig-status" class="text-xs text-slate-500"></span>
         </div>
         <div id="fig-filters" class="flex flex-wrap gap-1.5 empty:hidden"></div>
@@ -748,6 +788,24 @@
       <div class="p-4 overflow-auto flex-1 flex items-center justify-center bg-slate-100">
         <img id="modal-image-src" src="" alt="拡大画像" class="max-w-full max-h-[72vh] object-contain rounded-lg shadow" />
       </div>
+    </div>
+  </div>
+
+  <!-- 印刷用の解答用紙（プレビュー＆印刷） -->
+  <div id="sheet-modal" class="fixed inset-0 z-50 hidden bg-slate-900/70 overflow-auto p-3 sm:p-6">
+    <div class="bg-white rounded-2xl w-full max-w-5xl mx-auto shadow-2xl overflow-hidden">
+      <div class="sheet-toolbar px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+        <h4 class="text-sm font-bold text-slate-800">印刷用の解答用紙</h4>
+        <div class="flex items-center gap-x-4 gap-y-2 flex-wrap">
+          <label class="text-xs text-slate-700 flex items-center gap-1.5">テストの名前<input id="sheet-title" type="text" maxlength="40" class="border border-slate-300 rounded-lg px-2 py-1 text-xs w-44" placeholder="例：2学期中間テスト 社会" /></label>
+          <label class="text-xs text-slate-700 flex items-center gap-1.5 cursor-pointer"><input id="sheet-score" type="checkbox" checked class="rounded border-slate-300" />得点欄をつける</label>
+          <label class="text-xs text-slate-700 flex items-center gap-1.5 cursor-pointer"><input id="sheet-circle" type="checkbox" class="rounded border-slate-300" />選択肢を印刷して○で囲ませる</label>
+          <button id="btn-sheet-print" type="button" class="text-sm bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-xl transition">印刷 / PDFで保存</button>
+          <button id="btn-sheet-close" type="button" aria-label="閉じる" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold transition">&times;</button>
+        </div>
+      </div>
+      <p class="sheet-toolbar px-5 pt-3 text-[11px] text-slate-500 leading-relaxed">問題文から、設問の数・配点・答え方（選択式・記述式など）を読み取って作ります。記述式の欄は、問題文の「説明しなさい」「○字以内」などから高さを決めています。印刷画面で「PDFに保存」を選ぶと、PDFにできます。</p>
+      <div class="sheet-body p-4 sm:p-6 bg-slate-100"><div id="sheet-page" class="sheet-page"></div></div>
     </div>
   </div>
 
@@ -1119,6 +1177,7 @@
     };
 
     function addImages(target, files) {
+      if (target === 'answer') ansClearIfAuto();
       const list = TGT[target].list();
       Array.from(files).forEach(file => {
         if (isWordFile(file)) { importChain = importChain.then(() => addDocx(target, file)); return; }
@@ -1720,6 +1779,7 @@
       return null;
     }
     function appendToTextarea(ta, text) {
+      if (ta === el.textA) ansClearIfAuto();
       ta.value = ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' + text : text;
       ta.dispatchEvent(new Event('input', { bubbles: true }));
     }
@@ -1962,6 +2022,7 @@
       state.marks = {};
       refreshAllHighlights();
       try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      autoAns.last = ''; autoAns.dismissed = false; ansEl.status.textContent = ''; ansUpdateButtons();
       showToast('入力内容をすべてクリアしました');
     });
 
@@ -4715,6 +4776,8 @@
         refreshAllHighlights();
         el.progressBar.style.width = '100%';
         showToast('校正・整合性チェックが完了しました');
+        ansAutoGenerate();   // 問題用紙が画像・PDFのときは、読み取り後にここで解答欄を作る
+        figAutoRun();   // 結果を出したあとで、図・表・グラフ・写真を自動で取り出す（結果の表示は遅らせない）
       } catch (err) {
         console.error(err);
         showToast('解析中にエラーが発生しました: ' + err.message);
@@ -5288,11 +5351,12 @@
       status: document.getElementById('fig-status'),
       filters: document.getElementById('fig-filters'),
       gallery: document.getElementById('fig-gallery'),
-      count: document.getElementById('fig-count')
+      count: document.getElementById('fig-count'),
+      auto: document.getElementById('fig-auto')
     };
     const FIG_KIND = { table: '表', graph: '図・グラフ', photo: '写真・イラスト', file: 'ファイル内の画像' };
     const FIG_COLOR = { table: 'bg-rose-100 text-rose-800', graph: 'bg-blue-100 text-blue-800', photo: 'bg-emerald-100 text-emerald-800', file: 'bg-slate-100 text-slate-700' };
-    const figState = { items: [], filter: 'all', busy: false };
+    const figState = { items: [], filter: 'all', busy: false, removed: new Set() };
 
     const figLoadImage = url => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = () => reject(new Error('画像を読み込めませんでした')); im.src = url; });
     const figBaseName = n => String(n).replace(/\.[A-Za-z0-9]+(?=\s|$)/, '').replace(/[\\/:*?"<>|\s]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || '画像';
@@ -5305,57 +5369,81 @@
     const figExt = url => (/^data:image\/png/.test(url) ? 'png' : 'jpg');
     const figYield = () => new Promise(r => setTimeout(r, 0));
 
-    async function figFind() {
-      if (figState.busy) return;
+    const figCache = new Map();   // 画像ごとの解析結果（同じ画像を、チェックのたびに解析し直さない）
+    async function figFind(opts = {}) {
+      if (figState.busy) return false;
+      const targets = opts.targets || ['question', 'answer', 'key'];
       const jobs = [];
-      ['question', 'answer', 'key'].forEach(t => TGT[t].list().forEach(img => jobs.push({ t, img })));
-      if (!jobs.length) { showToast('先に、画像・PDF・Word・Excelを追加してください'); return; }
+      targets.forEach(t => TGT[t].list().forEach(img => jobs.push({ t, img })));
+      if (!jobs.length) { if (!opts.auto) showToast('先に、画像・PDF・Word・Excelを追加してください'); return false; }
+      if (!opts.auto) figState.removed = new Set();   // 手動で「探す」を押したときは、外したものも含めて探し直す
       figState.busy = true;
       figEl.find.disabled = true;
       const items = [];
-      const seen = new Set();
       try {
         for (let n = 0; n < jobs.length; n++) {
           const { t, img } = jobs[n];
-          figEl.status.textContent = `探しています…（${n + 1}/${jobs.length}）`;
+          figEl.status.textContent = `${opts.auto ? '図・表・グラフを自動で取り出しています' : '探しています'}…（${n + 1}/${jobs.length}）`;
           await figYield();
           // Word・Excel・PDFの中の画像は、すでに切り出されている
-          if (/の図\d+$/.test(img.name)) {
-            if (!seen.has(img.dataUrl)) { seen.add(img.dataUrl); items.push({ kind: 'file', src: img.name, target: t, dataUrl: img.dataUrl, added: true }); }
-            continue;
-          }
-          const im = await figLoadImage(img.dataUrl);
-          const f = Math.min(1, 1600 / im.naturalWidth);
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(im.naturalWidth * f)); c.height = Math.max(1, Math.round(im.naturalHeight * f));
-          const ctx = c.getContext('2d', { willReadFrequently: true });
-          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-          ctx.drawImage(im, 0, 0, c.width, c.height);
-          const regs = detectFigureRegions(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+          if (/の図\d+$/.test(img.name)) { items.push({ kind: 'file', src: img.name, target: t, dataUrl: img.dataUrl, added: true }); continue; }
           const embedded = TGT[t].list().filter(e => e.srcName === img.name && e.nrect);
-          regs.forEach(r => {
-            // PDFに画像として埋め込まれていて、すでに切り出されているものとは重ねて数えない
-            const nr = { x: r.x / c.width, y: r.y / c.height, w: r.w / c.width, h: r.h / c.height };
-            if (embedded.some(e => figIou(nr, e.nrect) > 0.4)) return;
-            const pad = 6, padTop = 2, sx = Math.max(0, Math.floor(r.x / f) - pad), sy = Math.max(0, Math.floor(r.y / f) - padTop);   // 上は、上にある文章の一部が入らないよう余白を小さくする
-            const sw = Math.min(im.naturalWidth - sx, Math.ceil(r.w / f) + pad * 2), sh = Math.min(im.naturalHeight - sy, Math.ceil(r.h / f) + pad + padTop);
-            const cc = document.createElement('canvas'); cc.width = sw; cc.height = sh;
-            cc.getContext('2d').drawImage(im, sx, sy, sw, sh, 0, 0, sw, sh);
-            items.push({ kind: r.kind, src: img.name, target: t, dataUrl: cc.toDataURL(r.kind === 'photo' ? 'image/jpeg' : 'image/png', 0.92), w: sw, h: sh, added: false });
-          });
+          const ck = `${t}|${img.name}|${img.dataUrl.length}|${embedded.length}`;
+          if (!figCache.has(ck)) {
+            const found = [];
+            const im = await figLoadImage(img.dataUrl);
+            const f = Math.min(1, 1600 / im.naturalWidth);
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(im.naturalWidth * f)); c.height = Math.max(1, Math.round(im.naturalHeight * f));
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+            ctx.drawImage(im, 0, 0, c.width, c.height);
+            const regs = detectFigureRegions(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+            regs.forEach(r => {
+              // PDFに画像として埋め込まれていて、すでに切り出されているものとは重ねて数えない
+              const nr = { x: r.x / c.width, y: r.y / c.height, w: r.w / c.width, h: r.h / c.height };
+              if (embedded.some(e => figIou(nr, e.nrect) > 0.4)) return;
+              const pad = 6, padTop = 2, sx = Math.max(0, Math.floor(r.x / f) - pad), sy = Math.max(0, Math.floor(r.y / f) - padTop);   // 上は、上にある文章の一部が入らないよう余白を小さくする
+              const sw = Math.min(im.naturalWidth - sx, Math.ceil(r.w / f) + pad * 2), sh = Math.min(im.naturalHeight - sy, Math.ceil(r.h / f) + pad + padTop);
+              const cc = document.createElement('canvas'); cc.width = sw; cc.height = sh;
+              cc.getContext('2d').drawImage(im, sx, sy, sw, sh, 0, 0, sw, sh);
+              found.push({ kind: r.kind, src: img.name, target: t, dataUrl: cc.toDataURL(r.kind === 'photo' ? 'image/jpeg' : 'image/png', 0.92), w: sw, h: sh, added: false });
+            });
+            figCache.set(ck, found);
+          }
+          figCache.get(ck).forEach(x => items.push(Object.assign({}, x)));
         }
-        figState.items = items;
-        figState.filter = 'all';
+        // 同じ画像は1つにまとめる（「文字を読み取る」で追加済みのものと重ねない）。「×」で外したものは出さない
+        const byUrl = new Map();
+        items.forEach(it => {
+          const prev = byUrl.get(it.dataUrl);
+          if (!prev) byUrl.set(it.dataUrl, it);
+          else if (prev.kind === 'file' && it.kind !== 'file') { it.added = it.added || prev.added; byUrl.set(it.dataUrl, it); }
+          else prev.added = prev.added || it.added;
+        });
+        const fresh = [...byUrl.values()].filter(it => !(figState.removed && figState.removed.has(it.dataUrl)));
+        figState.items = [...figState.items.filter(i => !targets.includes(i.target)), ...fresh];
+        if (!opts.auto || (figState.filter !== 'all' && !figState.items.some(i => i.kind === figState.filter))) figState.filter = 'all';
         figRender();
-        const nf = items.filter(i => i.kind !== 'file').length;
-        figEl.status.textContent = items.length ? `${items.length}点見つかりました（画像の解析 ${nf}点、ファイル内の画像 ${items.length - nf}点）` : '図・表・グラフらしいものは見つかりませんでした';
+        const all = figState.items, nf = all.filter(i => i.kind !== 'file').length;
+        figEl.status.textContent = all.length ? `${all.length}点見つかりました（画像の解析 ${nf}点、ファイル内の画像 ${all.length - nf}点）` : '図・表・グラフらしいものは見つかりませんでした';
+        if (opts.auto && fresh.length) showToast(`図・表・グラフ・写真を${fresh.length}点取り出しました。「図・表・グラフ・写真を取り出す」の欄で保存できます`);
+        return true;
       } catch (e) {
         console.error(e);
         figEl.status.textContent = '探している途中でエラーになりました: ' + (e && e.message ? e.message : e);
+        return false;
       } finally {
         figState.busy = false;
         figEl.find.disabled = false;
       }
+    }
+
+    // チェックの実行時に、問題用紙・解答用紙の画像から、図・表・グラフ・写真を自動で取り出す
+    function figAutoRun() {
+      if (!figEl.auto.checked) return;
+      if (!['question', 'answer'].some(t => TGT[t].list().some(i => !/の図\d+$/.test(i.name)))) return;   // 取り込んだ画像・PDFがなければ何もしない
+      figFind({ auto: true, targets: ['question', 'answer'] }).catch(e => console.error(e));
     }
 
     function figVisible() { return figState.items.filter(i => figState.filter === 'all' || i.kind === figState.filter); }
@@ -5396,13 +5484,13 @@
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
 
-    figEl.find.addEventListener('click', figFind);
+    figEl.find.addEventListener('click', () => figFind({}));
     figEl.filters.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { figState.filter = b.dataset.k; figRender(); } });
     figEl.gallery.addEventListener('click', e => {
       const t = e.target.closest('[data-open],[data-rm],[data-save],[data-add]');
       if (!t) return;
       if (t.dataset.open !== undefined) { const it = figState.items[+t.dataset.open]; if (it) openImageModal(`${FIG_KIND[it.kind]}（${it.src}）`, it.dataUrl); }
-      else if (t.dataset.rm !== undefined) { figState.items.splice(+t.dataset.rm, 1); figRender(); }
+      else if (t.dataset.rm !== undefined) { const gone = figState.items.splice(+t.dataset.rm, 1)[0]; if (gone) figState.removed.add(gone.dataUrl); figRender(); }
       else if (t.dataset.save !== undefined) {
         const it = figState.items[+t.dataset.save];
         if (it) figDownload(new Blob([figDataUrlToBytes(it.dataUrl)], { type: /png/.test(figExt(it.dataUrl)) ? 'image/png' : 'image/jpeg' }), figFileName(it, figNth(it)));
@@ -5426,11 +5514,214 @@
       figDownload(makeZip(files), `図表の取り出し_${new Date().toISOString().slice(0, 10)}.zip`);
       showToast(`${files.length}点をZIPで保存しました`);
     });
+    try { if (localStorage.getItem('tt_fig_auto') === '0') figEl.auto.checked = false; } catch (e) { /* 読めなくても既定（オン）で動く */ }
+    figEl.auto.addEventListener('change', () => { try { localStorage.setItem('tt_fig_auto', figEl.auto.checked ? '1' : '0'); } catch (e) { /* 保存できなくても動作に影響しない */ } });
     figRender();
+
+    // ==========================================================
+    // 問題用紙から解答用紙をつくる（解答欄のテキスト生成／印刷用の解答用紙）
+    // ===== ANSWER SHEET MODULE START =====
+    const ANS_LONG_RE = /説明|述べ|理由|なぜ|どのように|考えを|簡単に|簡潔に|あなた(?:自身)?の|自分の|まとめなさい|[0-9０-９]+\s*字/;
+    const ANS_NUM_RE = /計算|求めなさい|求めよ|の値|何(?:個|人|cm|ｃｍ|m|km|g|円|度|%|％|倍|分|時間|年|秒|通り)|いくつ/;
+    const ANS_CHOICE_RE = /記号で答え|[ア-キ]\s*[〜～~\-]\s*[ア-キ]\s*から|から\s*(?:[一1]\s*つ|[0-9０-９一二三]\s*つ)\s*選/;
+
+    // 設問1つの「答え方」を、問題文から見分ける（枠の大きさを決めるため）
+    function answerKindOf(item) {
+      const raw = String(item.raw || '');
+      if (item.choices && item.choices.length >= 2) return { kind: 'choice', lines: 1 };
+      if (ANS_CHOICE_RE.test(raw)) return { kind: 'choice', lines: 1 };
+      if (ANS_LONG_RE.test(raw)) {
+        const m = raw.match(/([0-9０-９]+)\s*字/);
+        const n = m ? parseInt(m[1].replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)), 10) : 0;
+        return { kind: 'long', lines: n ? Math.min(8, Math.max(2, Math.ceil(n / 28))) : 3 };
+      }
+      if (ANS_NUM_RE.test(raw)) return { kind: 'number', lines: 1 };
+      return { kind: 'short', lines: 1 };
+    }
+
+    // 大問の見出し（「【大問1】世界の地理（各1点）」）から、題名と配点の注記を取り出す
+    function extractSectionInfo(text) {
+      const info = {};
+      const half = s => parseInt(String(s).replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)), 10);
+      String(text || '').split(/\r?\n/).forEach(line => {
+        let no = null, rest = '';
+        let m = line.match(/^\s*[【\[（(]?\s*大\s*問\s*([0-9０-９]+)\s*[】\]）)]?\s*(.*)$/);
+        if (m) { no = half(m[1]); rest = m[2]; }
+        else if ((m = line.match(/^\s*([0-9０-９]{1,2})\s*[\.．]\s*(.+?)\s*[（(]\s*[0-9０-９]+\s*[〜～~ー-]\s*[0-9０-９]+\s*[）)]\s*$/))) { no = half(m[1]); rest = m[2]; }
+        if (no === null || isNaN(no) || info[no]) return;
+        let note = '';
+        rest = rest.replace(/[（(]\s*(各\s*[0-9０-９]+\s*点)\s*[）)]/g, (_, a) => { note = a.replace(/\s+/g, ''); return ''; }).trim();
+        const title = (!rest || /なさい|ましょう|せよ|[。.]$/.test(rest) || rest.length > 20) ? '' : rest;   // 「次の問いに答えなさい」のような指示文は題名にしない
+        info[no] = { title, note };
+      });
+      return info;
+    }
+
+    function buildAnswerModel(qItems, text) {
+      const info = extractSectionInfo(text);
+      const secs = [], byLabel = new Map();
+      qItems.forEach(it => {
+        let s = byLabel.get(it.section);
+        if (!s) {
+          const no = parseInt(String(it.section).replace(/\D/g, ''), 10);
+          const inf = (!isNaN(no) && info[no]) || { title: '', note: '' };
+          s = { label: it.section, no: isNaN(no) ? null : no, title: inf.title, note: inf.note, items: [] };
+          byLabel.set(it.section, s); secs.push(s);
+        }
+        const k = answerKindOf(it);
+        s.items.push({ num: it.num, points: it.points, kind: k.kind, lines: k.lines, choices: it.choices || [] });
+      });
+      const all = secs.flatMap(s => s.items);
+      const total = all.some(i => i.points !== null && i.points !== undefined) ? all.reduce((t, i) => t + (i.points || 0), 0) : null;
+      return { sections: secs, count: all.length, total, hasPoints: all.some(i => i.points !== null && i.points !== undefined) };
+    }
+
+    // 解答用紙の入力欄に入れるテキスト（このツールが読み取れる形式）
+    function answerTextFromModel(model) {
+      const lines = [];
+      model.sections.forEach((s, si) => {
+        if (si > 0) lines.push('');
+        lines.push(`【${s.label}】`);
+        s.items.forEach(i => {
+          const inner = (i.kind === 'choice' && i.choices.length) ? ` ${i.choices.join(' ・ ')} ` : ' 　　　　　　　 ';
+          lines.push(`問${i.num} [${inner}]${i.points !== null && i.points !== undefined ? ` （${i.points}点）` : ''}`);
+        });
+      });
+      return lines.join('\n');
+    }
+
+    // 印刷用の解答用紙（A4）のHTML
+    function answerSheetHtml(model, opts) {
+      const esc = escapeHtml;
+      const two = model.count >= 36;
+      const total = model.total !== null ? model.total : '　　';
+      const head = `<div class="sa-head"><div class="sa-title">${esc(opts.title || '確認テスト')}　解答用紙</div><div class="sa-name"><span>　　年　　組　　番　氏名</span><span class="sa-line"></span>${opts.score ? `<span class="sa-score">得点<span class="sa-blank"></span>／${total}点</span>` : ''}</div></div>`;
+      const body = model.sections.map(s => {
+        const heading = `<div class="sa-sec">【${esc(s.label)}】${s.title ? ' ' + esc(s.title) : ''}${s.note ? `<span class="sa-note">（${esc(s.note)}）</span>` : ''}</div>`;
+        const rows = s.items.map(i => {
+          const style = i.kind === 'long' ? ` style="min-height:${Math.max(18, i.lines * 8)}mm"` : '';
+          const ch = (opts.circle && i.choices.length) ? `<span class="sa-ch">${i.choices.map(c => `<span>${esc(c)}</span>`).join('')}</span>` : '';
+          return `<div class="sa-row"${style}><div class="sa-no">${i.num}</div><div class="sa-ans">${ch}</div><div class="sa-pt">${i.points !== null && i.points !== undefined ? i.points + '点' : ''}</div>${opts.score ? '<div class="sa-sc"></div>' : ''}</div>`;
+        }).join('');
+        return `<div class="sa-block">${heading}<div class="sa-grid${two ? ' two' : ''}${opts.score ? ' has-score' : ''}">${rows}</div></div>`;
+      }).join('');
+      return `<div class="sa-wrap">${head}${body}</div>`;
+    }
+    // ===== ANSWER SHEET MODULE END =====
+
+    // ---- 画面のはたらき ----
+    const ansEl = {
+      gen: document.getElementById('btn-gen-answer'), print: document.getElementById('btn-print-sheet'),
+      auto: document.getElementById('chk-auto-answer'), status: document.getElementById('auto-answer-status'),
+      modal: document.getElementById('sheet-modal'), page: document.getElementById('sheet-page'),
+      title: document.getElementById('sheet-title'), score: document.getElementById('sheet-score'), circle: document.getElementById('sheet-circle'),
+      pbtn: document.getElementById('btn-sheet-print'), close: document.getElementById('btn-sheet-close')
+    };
+    // last：自動で入れた解答欄のテキスト（これと同じ間は「未編集」。編集したら自動の更新をやめる）
+    const autoAns = { last: '', dismissed: false, timer: null, model: null };
+
+    function ansQuestionText() {
+      const parts = [el.textQ.value];
+      dedupeBlocks(parseOcrBlocks(el.ocrQ.value)).forEach(b => parts.push(maskOcrNoiseLines(b.lines).join('\n')));
+      return parts.join('\n');
+    }
+    function ansCurrentModel() {
+      const text = ansQuestionText();
+      return { model: buildAnswerModel(parseQuestionsFromText(text), text), text };
+    }
+    // 自動で入れた解答欄が未編集なら消す（利用者が自分の解答用紙を貼る・取り込むとき、重ならないように）
+    function ansClearIfAuto() {
+      if (autoAns.last && el.textA.value === autoAns.last) { el.textA.value = ''; autoAns.last = ''; updateEditorUI(); }
+    }
+    function ansUpdateButtons() {
+      const n = ansCurrentModel().model.count;
+      ansEl.gen.disabled = ansEl.print.disabled = n < 1;
+      return n;
+    }
+    function ansAutoGenerate() {
+      ansUpdateButtons();
+      if (!ansEl.auto.checked || autoAns.dismissed) return;
+      const cur = el.textA.value;
+      const unedited = !cur.trim() || (autoAns.last && cur === autoAns.last);
+      if (!unedited) return;                                              // 利用者が書いた解答用紙は、上書きしない
+      if (state.answerImages.length || el.ocrA.value.trim()) return;      // 解答用紙の画像・PDFがあるときは、自動では作らない
+      const { model } = ansCurrentModel();
+      if (model.count < 2) {
+        if (autoAns.last && cur === autoAns.last) { el.textA.value = ''; autoAns.last = ''; updateEditorUI(); ansEl.status.textContent = ''; }
+        return;
+      }
+      const text = answerTextFromModel(model);
+      if (text === cur) return;
+      const first = !autoAns.last;
+      el.textA.value = text; autoAns.last = text;
+      updateEditorUI(); saveStateDebounced();
+      ansEl.status.textContent = `${model.count}問分の解答欄を自動で作りました（編集できます）`;
+      if (first) showToast('問題用紙から解答用紙を自動で作りました。解答用紙の欄で編集できます');
+    }
+    function ansScheduleAuto() {
+      clearTimeout(autoAns.timer);
+      autoAns.timer = setTimeout(ansAutoGenerate, 1200);   // 貼り付け・入力が落ち着いてから作る
+    }
+
+    el.textQ.addEventListener('input', ansScheduleAuto);
+    el.textA.addEventListener('input', () => {
+      if (!el.textA.value.trim() && autoAns.last) { autoAns.dismissed = true; autoAns.last = ''; }   // 利用者が消したら、勝手に作り直さない
+      else if (autoAns.last && el.textA.value !== autoAns.last) autoAns.last = '';                   // 編集したら、自動の更新をやめる
+    });
+    try { if (localStorage.getItem('tt_auto_answer') === '0') ansEl.auto.checked = false; } catch (e) { /* 読めなくても既定（オン）で動く */ }
+    ansEl.auto.addEventListener('change', () => {
+      try { localStorage.setItem('tt_auto_answer', ansEl.auto.checked ? '1' : '0'); } catch (e) { /* 保存できなくても動作に影響しない */ }
+      if (ansEl.auto.checked) { autoAns.dismissed = false; ansAutoGenerate(); }
+    });
+
+    ansEl.gen.addEventListener('click', () => {
+      const { model } = ansCurrentModel();
+      if (model.count < 1) { showToast('問題用紙から設問番号（「問1」など）を読み取れませんでした'); return; }
+      const cur = el.textA.value;
+      if (cur.trim() && cur !== autoAns.last && !confirm('解答用紙の欄の内容を、問題用紙から作った内容に置き換えます。よろしいですか？')) return;
+      const text = answerTextFromModel(model);
+      el.textA.value = text; autoAns.last = text; autoAns.dismissed = false;
+      updateEditorUI(); saveStateDebounced();
+      ansEl.status.textContent = `${model.count}問分の解答欄を作りました（編集できます）`;
+      showToast(`問題用紙から${model.count}問分の解答欄を作りました`);
+    });
+
+    // ---- 印刷用の解答用紙 ----
+    function ansDefaultTitle(text) {
+      const first = String(text).split(/\r?\n/).map(s => s.trim()).find(Boolean) || '';
+      return first && first.length <= 30 && !/^(?:問|大問|【|\(|（|[0-9０-９]+\s*[\.．)）])/.test(first) ? first.replace(/[（(]問題用紙[）)]|問題用紙/g, '').trim() : '';
+    }
+    function ansRenderSheet() {
+      if (!autoAns.model) return;
+      ansEl.page.innerHTML = answerSheetHtml(autoAns.model, { title: ansEl.title.value.trim(), score: ansEl.score.checked, circle: ansEl.circle.checked });
+    }
+    ansEl.print.addEventListener('click', () => {
+      const { model, text } = ansCurrentModel();
+      if (model.count < 1) { showToast('問題用紙から設問番号（「問1」など）を読み取れませんでした'); return; }
+      autoAns.model = model;
+      if (!ansEl.title.value.trim()) ansEl.title.value = ansDefaultTitle(text);
+      ansRenderSheet();
+      ansEl.modal.classList.remove('hidden');
+      ansEl.modal.scrollTop = 0;
+    });
+    [ansEl.title, ansEl.score, ansEl.circle].forEach(e => { e.addEventListener('input', ansRenderSheet); e.addEventListener('change', ansRenderSheet); });
+    const ansCloseSheet = () => ansEl.modal.classList.add('hidden');
+    ansEl.close.addEventListener('click', ansCloseSheet);
+    ansEl.modal.addEventListener('click', e => { if (e.target === ansEl.modal) ansCloseSheet(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !ansEl.modal.classList.contains('hidden')) ansCloseSheet(); });
+    ansEl.pbtn.addEventListener('click', () => {
+      document.body.classList.add('print-sheet');
+      const done = () => { document.body.classList.remove('print-sheet'); window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      window.print();
+      setTimeout(() => { if (document.body.classList.contains('print-sheet')) done(); }, 1500);
+    });
+    ansUpdateButtons();
 
     restoreState();
     refreshAllHighlights();
     updateEditorUI();
+    ansUpdateButtons();
   </script>
 </body>
 </html>

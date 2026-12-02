@@ -1743,6 +1743,64 @@
         showToast(`「${file.name}」を読み込めませんでした: ` + (err && err.message ? err.message : err));
       } finally { el.progressBox.classList.add('hidden'); }
     }
+
+    // ---- 枠線の表（解答用紙など）の文字読み取り：罫線を消し、必要なら拡大してから読み取る ----
+    // 罫線が文字として拾われ「ーー | E—」のような文字化けになるのを防ぐ。罫線の少ない普通の用紙は、元の画像のまま読み取る
+    function loadImageEl(url) {
+      return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+    }
+    async function removeTableLines(dataUrl) {
+      const im = await loadImageEl(dataUrl);
+      const k = im.width < 2000 ? Math.min(2, 2400 / im.width) : 1;   // 小さい画像は拡大して読み取りやすくする
+      const w = Math.round(im.width * k), h = Math.round(im.height * k);
+      if (w * h > 36e6) return null;
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(im, 0, 0, w, h);
+      const img = ctx.getImageData(0, 0, w, h), d = img.data;
+      const dark = new Uint8Array(w * h);
+      let darkN = 0;
+      for (let i = 0, p = 0; i < dark.length; i++, p += 4) {
+        if ((d[p] * 3 + d[p + 1] * 6 + d[p + 2]) / 10 < 160) { dark[i] = 1; darkN++; }
+      }
+      if (darkN < 500) return null;
+      const mark = new Uint8Array(w * h);
+      let markN = 0;
+      const Lh = Math.max(50, Math.round(w * 0.02)), Lv = Math.max(50, Math.round(h * 0.02)), GAP = 2;
+      // 横線：行ごとに、すき間2px以内でつながる長い黒の連なりを罫線とみなす
+      for (let y = 0; y < h; y++) {
+        let st = -1, last = -1;
+        const flush = () => { if (st >= 0 && last - st + 1 >= Lh) for (let x = st; x <= last; x++) { if (!mark[y * w + x]) { mark[y * w + x] = 1; markN++; } } };
+        for (let x = 0; x < w; x++) {
+          if (dark[y * w + x]) { if (st < 0) st = x; last = x; }
+          else if (st >= 0 && x - last > GAP) { flush(); st = -1; }
+        }
+        flush();
+      }
+      // 縦線
+      for (let x = 0; x < w; x++) {
+        let st = -1, last = -1;
+        const flush = () => { if (st >= 0 && last - st + 1 >= Lv) for (let y = st; y <= last; y++) { if (!mark[y * w + x]) { mark[y * w + x] = 1; markN++; } } };
+        for (let y = 0; y < h; y++) {
+          if (dark[y * w + x]) { if (st < 0) st = y; last = y; }
+          else if (st >= 0 && y - last > GAP) { flush(); st = -1; }
+        }
+        flush();
+      }
+      if (markN < darkN * 0.15) return k > 1 ? c.toDataURL('image/png') : null;   // 罫線が少ない：拡大した場合だけ差し替える
+      for (let i = 0, p = 0; i < dark.length; i++, p += 4) {
+        const v = (dark[i] && !mark[i]) ? 0 : 255;   // 罫線と、灰色の塗りつぶしは白にする
+        d[p] = d[p + 1] = d[p + 2] = v; d[p + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      return c.toDataURL('image/png');
+    }
+    async function ocrRecognize(dataUrl) {
+      let src = dataUrl;
+      try { src = (await removeTableLines(dataUrl)) || dataUrl; } catch (e) { console.warn('罫線の除去に失敗', e); }
+      return Tesseract.recognize(src, 'jpn+eng');
+    }
     async function readPdfAsText(file) {
       const lib = await loadPdfJs();
       const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
@@ -1757,7 +1815,7 @@
           const c = document.createElement('canvas');
           c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
           await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-          const r = await Tesseract.recognize(c.toDataURL('image/jpeg', 0.85), 'jpn+eng');
+          const r = await ocrRecognize(c.toDataURL('image/jpeg', 0.85));
           out.push((r.data.text || '').trim());
         }
         page.cleanup();
@@ -1766,7 +1824,7 @@
     }
     async function readImageAsText(file) {
       const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = e => res(e.target.result); r.onerror = rej; r.readAsDataURL(file); });
-      const r = await Tesseract.recognize(url, 'jpn+eng');
+      const r = await ocrRecognize(url);
       return (r.data.text || '').trim();
     }
     // 1ファイルを文字にする。対応外は null
@@ -2104,7 +2162,7 @@
           text = todo[i].preText; // PDFの文字情報をそのまま使う（OCR不要）
         } else {
           el.progressText.textContent = `${label}の画像（${i + 1}/${todo.length}枚目）から文字を読み取り中...`;
-          const res = await Tesseract.recognize(todo[i].dataUrl, 'jpn+eng');
+          const res = await ocrRecognize(todo[i].dataUrl);
           text = (res.data.text || '').split(/\r?\n/).filter(l => l.trim()).join('\n');
         }
         parts.push(`▼画像${todo[i].id}: ${todo[i].name}\n${text}`);
@@ -2376,6 +2434,11 @@
     function detectChoices(block) {
       const text = block
         .replace(/[ア-キA-E]\s*[〜～~−\-]\s*[ア-キA-E](?![ァ-ヶA-Za-z])/g, ' ')   // 「ア〜エから一つ選び」「A〜Dから」などの、範囲を指す言い方
+        .replace(/(^|[\s　\[(・])ィ(?=[\s　\])・\/|]|$)/g, '$1イ')      // 小さい「ィ・ゥ・ェ・ヴ・力」は、選択肢の記号の読み違い
+        .replace(/(^|[\s　\[(・])[ゥヴ](?=[\s　\])・\/|]|$)/g, '$1ウ')
+        .replace(/(^|[\s　\[(・])ェ(?=[\s　\])・\/|]|$)/g, '$1エ')
+        .replace(/(^|[\s　\[(・])力(?=[\s　\])・\/|]|$)/g, '$1カ')
+        .replace(/(^|[\s　])[デテ]\s?ア(?=[\s　]|$)/g, '$1ア')
         .replace(/(^|[\s　\[(・])工(?=[\s　\])・\/|]|$)/g, '$1エ')
         .replace(/(^|[\s　\[(・])才(?=[\s　\])・\/|]|$)/g, '$1オ');
       const order = ['ア', 'イ', 'ウ', 'エ', 'オ', 'カ', 'キ', 'A', 'B', 'C', 'D', 'E'];
@@ -3447,12 +3510,19 @@
     // 選択肢記号の飛び（ア・イ・エ のように途中が抜けている）を検出
     function findChoiceGap(choices) {
       const gaps = [];
-      [['ア', 'イ', 'ウ', 'エ', 'オ', 'カ', 'キ'], ['A', 'B', 'C', 'D', 'E']].forEach(seq => {
+      // 「ア〜ウ」と「カ〜ク」のように記号が2群に分かれる設問（a群・b群）や、図中の記号（A〜D）は、飛びとみなさない。
+      // 1つだけ抜けている（ア・イ・エ）のを、3つ以上並んだ記号の中で見つけたときだけ指摘する。
+      [['ア', 'イ', 'ウ', 'エ', 'オ', 'カ', 'キ', 'ク'], ['A', 'B', 'C', 'D', 'E']].forEach(seq => {
         const idx = choices.map(c => seq.indexOf(c)).filter(i => i >= 0).sort((a, b) => a - b);
-        if (idx.length < 2) return;
-        for (let i = idx[0]; i <= idx[idx.length - 1]; i++) {
-          if (!idx.includes(i)) gaps.push(seq[i]);
-        }
+        const runs = [];
+        idx.forEach(i => {
+          const last = runs[runs.length - 1];
+          if (last && i - last[last.length - 1] <= 2) last.push(i); else runs.push([i]);
+        });
+        runs.forEach(run => {
+          if (run.length < 3) return;
+          for (let i = run[0]; i <= run[run.length - 1]; i++) if (!run.includes(i)) gaps.push(seq[i]);
+        });
       });
       return gaps;
     }
@@ -4399,6 +4469,9 @@
               // 読み取り結果では、解答欄の枠線が「[」「|」「】」として写り込むため、角括弧・隅付き括弧・かぎ括弧の不一致や、空白・同字連続の指摘は出さない
               .filter(t => !(sheet.ta === 'ocrA' && t.category === CAT.BRACKET))
               .filter(t => !(isOcrSheet && ((t.category === CAT.BRACKET && /角括弧|隅付き|かぎ括弧|二重かぎ/.test(t.detail)) || /英単語の間の空白が2つ以上|同じ文字が3回以上連続/.test(t.detail))))
+              // 画像の読み取り結果は、括弧の欠け・旧字体への誤読・助詞の重複・語尾の欠け・文の長さの指摘が、読み間違い（図中の文字や空欄の枠の取りこぼし）で出やすいため出さない
+              .filter(t => !(isOcrSheet && (t.category === CAT.BRACKET || t.category === CAT.OLD
+                  || /助詞が重複|「なさい」の語尾が欠け|が1つの文で重複|が短い間に3回以上|読点が[0-9]+個/.test(t.detail))))
               .map(t => (isOcrSheet && t.category === CAT.BRACKET ? Object.assign({}, t, { level: 'warn' }) : t))
               .forEach(t => {
               const k0 = t.wrong ? `${t.category}|${t.wrong}` : null;
@@ -4549,7 +4622,7 @@
             });
           });
 
-          const figMatches = normalizeOcrText(fullQ).match(/(?:図|表)\s*[0-9]+/g) || [];
+          const figMatches = normalizeOcrText(fullQ).match(/(?<![一-龥])(?:図|表)\s*[0-9]+(?!\s*[月日年時分点人番号問行個つ])/g) || [];   // 「地図 2（次の「2図」の数字）」や「図 2月」を図番号と数えない
           const figCounts = {};
           figMatches.forEach(m => {
             const norm = m.replace(/\s+/g, '');
@@ -4702,7 +4775,14 @@
           const sumA = aItems.reduce((acc, cur) => acc + (cur.points || 0), 0);
           const missingPtQ = qItems.filter(i => i.points === null);
 
-          if (missingPtQ.length > 0) {
+          if (missingPtQ.length > 0 && qItems.length >= 5 && missingPtQ.length >= qItems.length * 0.8) {
+            // 問題用紙には配点がなく、解答用紙側に書かれているテストでは、設問ごとに並べず1件にまとめる
+            issues.push({
+              level: 'warn', score: 1,
+              category: '配点未記載の設問',
+              detail: `問題用紙には、ほとんどの設問（${qItems.length}個中${missingPtQ.length}個）に配点の記載がありません。配点を解答用紙の側に書いている形式でしたら、解答用紙の配点を目で確認してください。`
+            });
+          } else if (missingPtQ.length > 0) {
             issues.push({
               level: 'warn',
               category: '配点未記載の設問',

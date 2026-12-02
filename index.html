@@ -1766,12 +1766,13 @@
       }
       if (darkN < 500) return null;
       const mark = new Uint8Array(w * h);
+      const hcov = new Int32Array(w);   // 各x位置に、横線が何本通っているか（表の列を見分けるため）
       let markN = 0;
       const Lh = Math.max(50, Math.round(w * 0.02)), Lv = Math.max(50, Math.round(h * 0.02)), GAP = 2;
       // 横線：行ごとに、すき間2px以内でつながる長い黒の連なりを罫線とみなす
       for (let y = 0; y < h; y++) {
         let st = -1, last = -1;
-        const flush = () => { if (st >= 0 && last - st + 1 >= Lh) for (let x = st; x <= last; x++) { if (!mark[y * w + x]) { mark[y * w + x] = 1; markN++; } } };
+        const flush = () => { if (st >= 0 && last - st + 1 >= Lh) for (let x = st; x <= last; x++) { hcov[x]++; if (!mark[y * w + x]) { mark[y * w + x] = 1; markN++; } } };
         for (let x = 0; x < w; x++) {
           if (dark[y * w + x]) { if (st < 0) st = x; last = x; }
           else if (st >= 0 && x - last > GAP) { flush(); st = -1; }
@@ -1788,18 +1789,47 @@
         }
         flush();
       }
-      if (markN < darkN * 0.15) return k > 1 ? c.toDataURL('image/png') : null;   // 罫線が少ない：拡大した場合だけ差し替える
+      if (markN < darkN * 0.15) return k > 1 ? [c.toDataURL('image/png')] : null;   // 罫線が少ない：拡大した場合だけ差し替える
       for (let i = 0, p = 0; i < dark.length; i++, p += 4) {
         const v = (dark[i] && !mark[i]) ? 0 : 255;   // 罫線と、灰色の塗りつぶしは白にする
         d[p] = d[p + 1] = d[p + 2] = v; d[p + 3] = 255;
       }
       ctx.putImageData(img, 0, 0);
-      return c.toDataURL('image/png');
+      // 表が左右に並んでいる用紙（3列の解答用紙など）は、列ごとに切り分けて読む。切れ目は、横線が途切れる位置
+      const blocks = [];
+      {
+        let st = -1, last = -1;
+        const minGap = Math.round(w * 0.012);
+        for (let x = 0; x < w; x++) {
+          if (hcov[x] >= 6) { if (st < 0) st = x; last = x; }
+          else if (st >= 0 && x - last > minGap) { blocks.push([st, last]); st = -1; }
+        }
+        if (st >= 0) blocks.push([st, last]);
+      }
+      const wide = blocks.filter(b => b[1] - b[0] >= w * 0.1);
+      if (wide.length >= 2 && wide.length <= 5) {
+        const cuts = [0];
+        for (let i = 0; i + 1 < wide.length; i++) cuts.push(Math.round((wide[i][1] + wide[i + 1][0]) / 2));
+        cuts.push(w);
+        return cuts.slice(0, -1).map((x0, i) => {
+          const sc = document.createElement('canvas'); sc.width = cuts[i + 1] - x0; sc.height = h;
+          sc.getContext('2d').drawImage(c, x0, 0, sc.width, h, 0, 0, sc.width, h);
+          return sc.toDataURL('image/png');
+        });
+      }
+      return [c.toDataURL('image/png')];
     }
     async function ocrRecognize(dataUrl) {
-      let src = dataUrl;
-      try { src = (await removeTableLines(dataUrl)) || dataUrl; } catch (e) { console.warn('罫線の除去に失敗', e); }
-      return Tesseract.recognize(src, 'jpn+eng');
+      let parts = [dataUrl], note = '罫線の除去：なし（罫線が少ない用紙として読み取り）';
+      try {
+        const r = await removeTableLines(dataUrl);
+        if (r && r.length) { parts = r; note = r.length > 1 ? `罫線を消し、表を${r.length}列に分けて読み取り` : '罫線を消して読み取り（1列）'; }
+      } catch (e) { console.warn('罫線の除去に失敗', e); note = '罫線の除去に失敗（元の画像で読み取り）'; }
+      state.ocrNote = note; console.log('[OCR]', note);
+      if (parts.length === 1) return Tesseract.recognize(parts[0], 'jpn+eng');
+      const texts = [];
+      for (const u of parts) texts.push(((await Tesseract.recognize(u, 'jpn+eng')).data.text || '').trim());   // 左の列から順に読む
+      return { data: { text: texts.join('\n') } };
     }
     async function readPdfAsText(file) {
       const lib = await loadPdfJs();
@@ -2097,7 +2127,7 @@
           cur = { id: Number(m[1]), name: m[2], headerLine: i, lines: [] };
           blocks.push(cur);
         } else if (cur) {
-          cur.lines.push(fixRadicals(line));
+          cur.lines.push(/^※読み取り方法：/.test(line) ? '' : fixRadicals(line));   // 方法の記録行は検査しない（行番号はずらさない）
         } else if (line.trim()) {
           cur = { id: 0, name: '読み取りテキスト', headerLine: -1, lines: [fixRadicals(line)] };
           blocks.push(cur);
@@ -2164,9 +2194,11 @@
           el.progressText.textContent = `${label}の画像（${i + 1}/${todo.length}枚目）から文字を読み取り中...`;
           const res = await ocrRecognize(todo[i].dataUrl);
           text = (res.data.text || '').split(/\r?\n/).filter(l => l.trim()).join('\n');
+          text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-02d）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
         }
         parts.push(`▼画像${todo[i].id}: ${todo[i].name}\n${text}`);
       }
+      if (state.ocrNote) { showToast(state.ocrNote + '（版 2026-12-02d）'); state.ocrNote = ''; }
       const base = ta.value.replace(/\s+$/, '');
       ta.value = (base ? base + '\n' : '') + parts.join('\n');
       const details = ta.closest('details');

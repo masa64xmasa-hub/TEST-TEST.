@@ -1899,7 +1899,9 @@
       });
       return { text: lines.join('\n'), counts };
     }
-    async function ocrRecognize(dataUrl) {
+    async function ocrRecognize(dataUrl, opts) {
+      // 罫線を消して列ごとに読む処理は、枠線の表になっている解答用紙だけに使う（問題用紙は、文が途中で切れたり、図の枠を表と取り違えたりするため、元の画像をそのまま読む）
+      if (!(opts && opts.table)) { state.ocrNote = '元の画像をそのまま読み取り'; const r0 = await Tesseract.recognize(dataUrl, 'jpn+eng'); return { data: { text: r0.data.text || '', structure: '' } }; }
       let parts = [dataUrl], note = '罫線の除去：なし（罫線が少ない用紙として読み取り）';
       try {
         const r = await removeTableLines(dataUrl);
@@ -2285,7 +2287,7 @@
           text = todo[i].preText; // PDFの文字情報をそのまま使う（OCR不要）
         } else {
           el.progressText.textContent = `${label}の画像（${i + 1}/${todo.length}枚目）から文字を読み取り中...`;
-          const res = await ocrRecognize(todo[i].dataUrl);
+          const res = await ocrRecognize(todo[i].dataUrl, { table: target === 'answer' });
           text = (res.data.text || '').split(/\r?\n/).filter(l => l.trim()).join('\n');
           structure = res.data.structure || '';
           text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-02e）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
@@ -2589,9 +2591,10 @@
       if (src.filter(l => /^(?:問|設問)\s*[0-9]/.test(l)).length >= 2) return null;   // 「問1」形式は従来の解析
       const jpRatio = t => { const c = t.replace(/\s+/g, ''); return c ? (c.match(/[ぁ-んァ-ヶー一-龥々]/g) || []).length / c.length : 0; };
       const KEY = /次の|各問い|答えな|見て|読み/;
+      const STRONG = /下線部|について|次の|当てはまる|説明しなさい|書きなさい|選び|答えなさい|並べ|何というか/;   // 設問の文らしい言葉
       // 大問の見出し：「2] 次の各問いに…」「[4] 年表を見て…」「B] 14表を見て…」「| 次の各問いに…」
       const headerOf = l => {
-        let m = /^\s*(?:[\[［|｜]\s*)?([0-9A-Za-zＢ]{1,2})\s*[\]］]\s*(.+)$/.exec(l);
+        let m = /^\s*(?:[\[［|｜]\s*)?([0-9A-Za-zＢ]{1,2})\s*[\]］|｜]\s*(.+)$/.exec(l);
         if (m && KEY.test(m[2].replace(/\s+/g, ''))) return { n: /^[0-9]+$/.test(m[1]) ? parseInt(m[1], 10) : null };
         m = /^\s*[\[［|｜]\s*(.+)$/.exec(l);
         if (m && (l.match(/[|｜]/g) || []).length <= 1 && KEY.test(m[1].replace(/\s+/g, ''))) return { n: null };
@@ -2612,14 +2615,17 @@
         const ok = /^[ぁ-んァ-ヶ一-龥々]/.test(rest)
           || /^[0-9]+(?:\s*[・･,，~〜～]\s*[0-9]+)*\s*(?:図|表|資料)/.test(rest)
           || /^[A-Za-zＡ-Ｚ]{1,2}\s*[のをがはにでと]/.test(rest)
+          || /^[①-⑩]/.test(rest)
           || (/^[\[［]/.test(rest) && /当てはまる/.test(compact));
-        return ok ? { num } : null;
+        return ok ? { num, strong: STRONG.test(compact) } : null;
       };
       const l3Of = l => { const m = /^\(\s*(\d{1,2})(?:\s*\)|\s+)(.*)$/.exec(l); return m ? { n: parseInt(m[1], 10) } : null; };
 
       let d = 0, lastM = 0, lastN = 0, cur = null, curM = null, headers = 0;
       const mids = [];
       const newDaimon = n => { d = (n && n > d) ? n : d + 1; lastM = 0; lastN = 0; cur = null; curM = null; };
+      // 中問の見出しの行を読み取れなかったとき、その分の中問を補う（解答欄の数がずれないようにする）
+      const addImplicit = () => { if (d === 0) d = 1; lastM += 1; lastN = 0; curM = { d, m: lastM, raw: '', lines: [], kids: [], implicit: true }; mids.push(curM); cur = curM; };
       src.forEach(l => {
         const ex = /^【?\s*大問\s*([0-9]+)\s*】?/.exec(l);
         if (ex) { d = parseInt(ex[1], 10); lastM = 0; lastN = 0; cur = null; curM = null; headers++; return; }
@@ -2627,9 +2633,12 @@
         if (h) { headers++; newDaimon(h.n); return; }
         const t2 = l2Of(l);
         if (t2) {
-          if (t2.num === lastM + 1 || (t2.num === 1 && lastM >= 2)) {
+          const seq = t2.num === lastM + 1 || (t2.num === 1 && lastM >= 2);
+          const skip = !seq && t2.num === lastM + 2 && t2.strong;   // 1つ前の中問の行を読み取れなかったとき
+          if (seq || skip) {
             if (t2.num === 1 && lastM >= 2) newDaimon(null);   // 見出しが読めなくても、番号が1に戻れば次の大問
             if (d === 0) d = 1;
+            if (skip) addImplicit();
             lastM = t2.num; lastN = 0;
             curM = { d, m: t2.num, raw: l, lines: [l], kids: [] };
             mids.push(curM); cur = curM;
@@ -2641,6 +2650,7 @@
           }
         }
         const t3 = l3Of(l);
+        if (t3 && (t3.n === 1 && lastN >= 1 || (!curM && t3.n <= 2))) addImplicit();   // 小問の番号が1に戻った／中問の行がないまま小問が始まった
         if (t3 && curM && t3.n > lastN && t3.n <= lastN + 2) {   // (1)(2)…の並び（1つ抜けても拾い、抜けは番号チェックで指摘する）
           const kid = { n: t3.n, raw: l, lines: [l] };
           curM.kids.push(kid); cur = kid; lastN = t3.n;
@@ -4691,7 +4701,7 @@
               .filter(t => !(isOcrSheet && ((t.category === CAT.BRACKET && /角括弧|隅付き|かぎ括弧|二重かぎ/.test(t.detail)) || /英単語の間の空白が2つ以上|同じ文字が3回以上連続/.test(t.detail))))
               // 画像の読み取り結果は、括弧の欠け・旧字体への誤読・助詞の重複・語尾の欠け・文の長さの指摘が、読み間違い（図中の文字や空欄の枠の取りこぼし）で出やすいため出さない
               .filter(t => !(isOcrSheet && (t.category === CAT.BRACKET || t.category === CAT.OLD
-                  || /助詞が重複|「なさい」の語尾が欠け|が1つの文で重複|が短い間に3回以上|読点が[0-9]+個/.test(t.detail))))
+                  || /助詞が重複|「なさい」の語尾が欠け|が1つの文で重複|が短い間に3回以上|読点が[0-9]+個|読点が重複|句点が重複|読点と句点が連続|句点と読点が連続/.test(t.detail))))
               .map(t => (isOcrSheet && t.category === CAT.BRACKET ? Object.assign({}, t, { level: 'warn' }) : t))
               .forEach(t => {
               const k0 = t.wrong ? `${t.category}|${t.wrong}` : null;
@@ -4866,12 +4876,12 @@
             });
           });
 
-          const figMatches = normalizeOcrText(fullQ).match(/(?<![一-龥])(?:図|表)[ \t]*[0-9]{1,2}(?![0-9])(?![ \t]*[月日年時分点人番号問行個つ])/g) || [];   // 「地図 2（次の「2図」の数字）」や「図 2月」を図番号と数えない
+          // 図・表の番号は、「図2」と「2図」の両方の書き方を同じものとして数える（「9・10図」のような並びも）
           const figCounts = {};
-          figMatches.forEach(m => {
-            const norm = m.replace(/\s+/g, '');
-            figCounts[norm] = (figCounts[norm] || 0) + 1;
-          });
+          const addFig = (k, n) => { const key = k + n; figCounts[key] = (figCounts[key] || 0) + 1; };
+          const figText = normalizeOcrText(fullQ);
+          for (const m of figText.matchAll(/(?<![一-龥])(図|表)[ \t]*([0-9]{1,2})(?![0-9])(?![ \t]*[月日年時分点人番号問行個つ])/g)) addFig(m[1], m[2]);
+          for (const m of figText.matchAll(/(?<![0-9一-龥])([0-9]{1,2})(?:[ \t]*[・･~〜～][ \t]*([0-9]{1,2}))?[ \t]*(図|表)/g)) { addFig(m[3], m[1]); if (m[2]) addFig(m[3], m[2]); }
           Object.entries(figCounts).forEach(([figName, count]) => {
             if (count === 1 && !issues.some(f => f.category.startsWith(figName[0] + '番号') || f.category.startsWith(figName[0] + 'の参照先'))) {
               issues.push({
@@ -4901,6 +4911,7 @@
                 issues.push({
                   level: 'warn',
                   category: '選択肢記号の飛び',
+                  score: ocrInvolved ? 1 : 2,   // 画像の読み取りでは、図の中の記号が混ざるため、確度を低くする
                   detail: `${lab}の「${key}」で選択肢が ${it.choices.join('・')} と並んでおり、${gaps.join('・')} が抜けています。`
                 });
               }

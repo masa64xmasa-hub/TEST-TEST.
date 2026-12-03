@@ -1759,10 +1759,12 @@
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
       ctx.drawImage(im, 0, 0, w, h);
       const img = ctx.getImageData(0, 0, w, h), d = img.data;
-      const dark = new Uint8Array(w * h);
+      const dark = new Uint8Array(w * h), gray = new Uint8Array(w * h);
       let darkN = 0;
       for (let i = 0, p = 0; i < dark.length; i++, p += 4) {
-        if ((d[p] * 3 + d[p + 1] * 6 + d[p + 2]) / 10 < 160) { dark[i] = 1; darkN++; }
+        const g = (d[p] * 3 + d[p + 1] * 6 + d[p + 2]) / 10;
+        gray[i] = g;
+        if (g < 160) { dark[i] = 1; darkN++; }
       }
       if (darkN < 500) return null;
       const mark = new Uint8Array(w * h);
@@ -1807,17 +1809,95 @@
         if (st >= 0) blocks.push([st, last]);
       }
       const wide = blocks.filter(b => b[1] - b[0] >= w * 0.1);
+      let tables = [];
+      try { tables = detectAnswerTables(gray, w, h, wide); } catch (e) { console.warn('表の構造の検出に失敗', e); }
+      let parts;
       if (wide.length >= 2 && wide.length <= 5) {
         const cuts = [0];
         for (let i = 0; i + 1 < wide.length; i++) cuts.push(Math.round((wide[i][1] + wide[i + 1][0]) / 2));
         cuts.push(w);
-        return cuts.slice(0, -1).map((x0, i) => {
+        parts = cuts.slice(0, -1).map((x0, i) => {
           const sc = document.createElement('canvas'); sc.width = cuts[i + 1] - x0; sc.height = h;
           sc.getContext('2d').drawImage(c, x0, 0, sc.width, h, 0, 0, sc.width, h);
           return sc.toDataURL('image/png');
         });
-      }
-      return [c.toDataURL('image/png')];
+      } else parts = [c.toDataURL('image/png')];
+      parts.tables = tables;   // 罫線から数えた、大問ごとの解答欄の構造
+      return parts;
+    }
+    // ---- 枠線の表の解答用紙：罫線の位置だけから、大問・中問・小問ごとの解答欄を数える（文字の読み取りに頼らない） ----
+    // 表の左端に「大問の枠」と、中問の番号欄・小問(n)の番号欄が縦に並ぶ形式を対象にする
+    function detectAnswerTables(gray, w, h, blocks) {
+      const s = w / 2105, thr = 215;
+      const clusters = (arr, gap) => { const out = []; arr.forEach(v => { const l = out[out.length - 1]; if (l && v - l[l.length - 1] <= gap) l.push(v); else out.push([v]); }); return out; };
+      const tables = [];
+      blocks.forEach(b => {
+        let X0 = b[0], bestC = -1;
+        for (let x = Math.max(2, b[0] - 3); x <= Math.min(w - 3, b[0] + 3); x++) { let c = 0; for (let y = 0; y < h; y++) if (gray[y * w + x] < thr) c++; if (c > bestC) { bestC = c; X0 = x; } }
+        // 外枠の左線が途切れずに続く区間＝1つの表
+        const segs = []; let st = -1, last = -1;
+        const gapMax = Math.max(3, Math.round(4 * s));
+        for (let y = 0; y <= h; y++) {
+          let on = false;
+          if (y < h) for (let x = X0 - 2; x <= X0 + 2; x++) if (gray[y * w + x] < thr) { on = true; break; }
+          if (on) { if (st < 0) st = y; last = y; }
+          else if (st >= 0 && (y >= h || y - last > gapMax)) { if (last - st >= 80 * s) segs.push([st, last]); st = -1; }
+        }
+        // 大問の枠：表の左上の外側にある、枠つきの数字（枠のない表は、切り取り欄などなので対象にしない）
+        const boxed = segs.filter(([y0]) => {
+          let ink = 0;
+          for (let y = Math.max(0, y0 - Math.round(5 * s)); y < Math.min(h, y0 + Math.round(70 * s)); y++) for (let x = Math.max(0, X0 - Math.round(60 * s)); x < X0 - Math.round(4 * s); x++) if (gray[y * w + x] < 160) ink++;
+          return ink >= 140 * s * s;
+        });
+        if (!boxed.length) return;
+        segs.length = 0; boxed.forEach(g => segs.push(g));
+        // 2本目の縦線（中問の番号欄と、小問の番号欄の境目）
+        const total = segs.reduce((t, g) => t + (g[1] - g[0] + 1), 0);
+        let v2 = -1, v2c = -1;
+        for (let x = X0 + Math.round(20 * s); x <= X0 + Math.round(60 * s) && x < w; x++) {
+          let c = 0; segs.forEach(g => { for (let y = g[0]; y <= g[1]; y++) if (gray[y * w + x] < thr || gray[y * w + x - 1] < thr || gray[y * w + x + 1] < thr) c++; });   // 表ごとに線が1pxずれていても数える
+          if (c > v2c) { v2c = c; v2 = x; }
+        }
+        if (v2 < 0 || v2c < total * 0.6) return;
+        const bx1 = X0 + Math.round(4 * s), bx2 = v2 - Math.round(2 * s);
+        const cx1 = v2 + Math.round(3 * s), cx2 = Math.min(w - 1, v2 + Math.round(3 * s) + Math.round(1.3 * (v2 - X0)));
+        if (bx2 - bx1 < 8 || cx2 - cx1 < 8) return;
+        const frac = (y, a, z) => { let n = 0; for (let x = a; x < z; x++) if (gray[y * w + x] < thr) n++; return n / (z - a); };
+        segs.forEach(([y0, y1]) => {
+          const bys = []; for (let y = Math.max(0, y0 - 3); y <= Math.min(h - 1, y1 + 3); y++) if (frac(y, bx1, bx2) >= 0.9) bys.push(y);
+          const lines = clusters(bys, 3).map(c => Math.round(c.reduce((a, b2) => a + b2, 0) / c.length));
+          const isLine = new Uint8Array(h); for (let y = y0; y <= y1; y++) isLine[y] = frac(y, cx1, cx2) >= 0.9 ? 1 : 0;
+          const cells = [];
+          for (let i = 0; i + 1 < lines.length; i++) {
+            const c0 = lines[i], c1 = lines[i + 1];
+            if (c1 - c0 < 15 * s) continue;
+            const rows = [];
+            for (let y = c0 + 3; y < c1 - 2; y++) {
+              if (isLine[y]) continue;
+              let any = false; for (let x = cx1; x < cx2; x++) if (gray[y * w + x] < 160) { any = true; break; }
+              if (any) rows.push(y);
+            }
+            cells.push({ subs: clusters(rows, Math.max(4, Math.round(6 * s))).length });
+          }
+          if (cells.length) tables.push({ x: X0, y0, y1, cells });
+        });
+      });
+      return tables;
+    }
+    // 表の構造を、このツールが読み取れる形（【大問N】／1 解答欄の枠／(1) 解答欄の枠）の文字にする
+    function answerTablesToText(tables) {
+      const lines = []; const counts = [];
+      tables.forEach((t, ti) => {
+        lines.push(`【大問${ti + 1}】`);
+        let n = 0;
+        t.cells.forEach((c, i) => {
+          lines.push(`${i + 1} 解答欄の枠`);
+          if (c.subs >= 1) for (let k = 1; k <= c.subs; k++) lines.push(`(${k}) 解答欄の枠`);
+          n += Math.max(1, c.subs);
+        });
+        counts.push(n);
+      });
+      return { text: lines.join('\n'), counts };
     }
     async function ocrRecognize(dataUrl) {
       let parts = [dataUrl], note = '罫線の除去：なし（罫線が少ない用紙として読み取り）';
@@ -1825,11 +1905,19 @@
         const r = await removeTableLines(dataUrl);
         if (r && r.length) { parts = r; note = r.length > 1 ? `罫線を消し、表を${r.length}列に分けて読み取り` : '罫線を消して読み取り（1列）'; }
       } catch (e) { console.warn('罫線の除去に失敗', e); note = '罫線の除去に失敗（元の画像で読み取り）'; }
+      // 罫線から、大問ごとの解答欄の数を数えられたとき（解答用紙など）
+      let structure = '';
+      const tables = (parts.tables || []).filter(t => t.cells && t.cells.length);
+      if (tables.length && tables.reduce((n, t) => n + t.cells.length, 0) >= 3) {
+        const st = answerTablesToText(tables);
+        structure = st.text;
+        note += `／表の罫線から解答欄を${st.counts.reduce((a, b) => a + b, 0)}個（大問ごと ${st.counts.join('・')}）と数えました`;
+      }
       state.ocrNote = note; console.log('[OCR]', note);
-      if (parts.length === 1) return Tesseract.recognize(parts[0], 'jpn+eng');
+      if (parts.length === 1) { const r = await Tesseract.recognize(parts[0], 'jpn+eng'); return { data: { text: r.data.text || '', structure } }; }
       const texts = [];
       for (const u of parts) texts.push(((await Tesseract.recognize(u, 'jpn+eng')).data.text || '').trim());   // 左の列から順に読む
-      return { data: { text: texts.join('\n') } };
+      return { data: { text: texts.join('\n'), structure } };
     }
     async function readPdfAsText(file) {
       const lib = await loadPdfJs();
@@ -2150,9 +2238,11 @@
       ta.dispatchEvent(new Event('input', { bubbles: true }));
     }
     // 同じ名前の枠が複数あるときは最初の1つだけを使う（保存された古い読み取り結果との二重化を防ぐ）
+    const REF_BLOCK_SUFFIX = '（文字の読み取り・参考）';
     function dedupeBlocks(blocks) {
       const seen = new Set();
       return blocks.filter(b => {
+        if (b.headerLine >= 0 && b.name.endsWith(REF_BLOCK_SUFFIX)) return false;   // 参考用の枠は、検査・照合に使わない
         if (b.headerLine < 0) return true;
         if (seen.has(b.name)) return false;
         seen.add(b.name);
@@ -2162,11 +2252,14 @@
 
     function removeOcrBlock(target, id) {
       const ta = TGT[target].ta();
-      const b = parseOcrBlocks(ta.value).find(x => x.id === id && x.headerLine >= 0);
-      if (!b) return;
-      const lines = ta.value.split('\n');
-      lines.splice(b.headerLine, 1 + b.lines.length);
-      ta.value = lines.join('\n');
+      let guard = 0;
+      for (;;) {   // 同じ画像の枠（本体と参考用）を、すべて消す
+        const b = parseOcrBlocks(ta.value).find(x => x.id === id && x.headerLine >= 0);
+        if (!b || guard++ > 10) break;
+        const lines = ta.value.split('\n');
+        lines.splice(b.headerLine, 1 + b.lines.length);
+        ta.value = lines.join('\n');
+      }
       const hk = TGT[target].hl;
       if (hk) {
         state.marks[hk] = [];
@@ -2187,18 +2280,23 @@
       el.progressBox.classList.remove('hidden');
       const parts = [];
       for (let i = 0; i < todo.length; i++) {
-        let text;
+        let text, structure = '';
         if (todo[i].preText) {
           text = todo[i].preText; // PDFの文字情報をそのまま使う（OCR不要）
         } else {
           el.progressText.textContent = `${label}の画像（${i + 1}/${todo.length}枚目）から文字を読み取り中...`;
           const res = await ocrRecognize(todo[i].dataUrl);
           text = (res.data.text || '').split(/\r?\n/).filter(l => l.trim()).join('\n');
-          text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-02d）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
+          structure = res.data.structure || '';
+          text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-02e）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
         }
-        parts.push(`▼画像${todo[i].id}: ${todo[i].name}\n${text}`);
+        if (structure) {
+          // 罫線から数えた解答欄の構造を本体にし、文字の読み取り結果は「参考」として別の枠に置く（検査には使わない）
+          parts.push(`▼画像${todo[i].id}: ${todo[i].name}\n${text.split('\n')[0]}\n${structure}`);
+          parts.push(`▼画像${todo[i].id}: ${todo[i].name}${REF_BLOCK_SUFFIX}\n${text.split('\n').slice(1).join('\n')}`);
+        } else parts.push(`▼画像${todo[i].id}: ${todo[i].name}\n${text}`);
       }
-      if (state.ocrNote) { showToast(state.ocrNote + '（版 2026-12-02d）'); state.ocrNote = ''; }
+      if (state.ocrNote) { showToast(state.ocrNote + '（版 2026-12-02e）'); state.ocrNote = ''; }
       const base = ta.value.replace(/\s+$/, '');
       ta.value = (base ? base + '\n' : '') + parts.join('\n');
       const details = ta.closest('details');
@@ -2481,6 +2579,93 @@
       return found.length >= 2 ? found : [];
     }
 
+
+    // ---- 3階層の設問番号：大問（枠つきの数字）→ 中問（1・2…）→ 小問（(1)(2)…）の解析 ----
+    // 共通テスト形式のように、「大問［1］」の中に「1 〜を見て」「2 〜を読んで」があり、その下に「(1)(2)」が続く問題用紙・解答用紙を読む。
+    // 画像の読み取り結果は番号が崩れやすいため、番号が1つずつ増えているものだけを設問とみなす。
+    // 大問の見出し（「【大問N】」または「[N] 次の各問いに…」）が1つもないときは、従来の解析に任せる
+    function parseHierarchical(rawText) {
+      const src = normalizeOcrText(rawText).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (src.filter(l => /^(?:問|設問)\s*[0-9]/.test(l)).length >= 2) return null;   // 「問1」形式は従来の解析
+      const jpRatio = t => { const c = t.replace(/\s+/g, ''); return c ? (c.match(/[ぁ-んァ-ヶー一-龥々]/g) || []).length / c.length : 0; };
+      const KEY = /次の|各問い|答えな|見て|読み/;
+      // 大問の見出し：「2] 次の各問いに…」「[4] 年表を見て…」「B] 14表を見て…」「| 次の各問いに…」
+      const headerOf = l => {
+        let m = /^\s*(?:[\[［|｜]\s*)?([0-9A-Za-zＢ]{1,2})\s*[\]］]\s*(.+)$/.exec(l);
+        if (m && KEY.test(m[2].replace(/\s+/g, ''))) return { n: /^[0-9]+$/.test(m[1]) ? parseInt(m[1], 10) : null };
+        m = /^\s*[\[［|｜]\s*(.+)$/.exec(l);
+        if (m && (l.match(/[|｜]/g) || []).length <= 1 && KEY.test(m[1].replace(/\s+/g, ''))) return { n: null };
+        return null;
+      };
+      // 中問：「1 〜を見て」「2 次の…」。図の見出し（「3 図 東京の…」）や、折り返した文の続き（「2 つ選び」）、記号だらけの行は除く
+      const l2Of = l => {
+        const m = /^(\d{1,2})\s+(.+)$/.exec(l);
+        if (!m) return null;
+        const num = parseInt(m[1], 10);
+        if (num < 1 || num > 15) return null;
+        const rest = m[2].replace(/^[_|｜\s。、・.:：—ー\-]+/, '');
+        const compact = rest.replace(/\s+/g, '');
+        if (compact.length < 4) return null;
+        if (/^(?:図|表|資料)/.test(compact) && !/見て|答えな|次の|参考|読み/.test(compact)) return null;
+        if (/^つ/.test(compact)) return null;
+        if (jpRatio(rest) < 0.45) return null;
+        const ok = /^[ぁ-んァ-ヶ一-龥々]/.test(rest)
+          || /^[0-9]+(?:\s*[・･,，~〜～]\s*[0-9]+)*\s*(?:図|表|資料)/.test(rest)
+          || /^[A-Za-zＡ-Ｚ]{1,2}\s*[のをがはにでと]/.test(rest)
+          || (/^[\[［]/.test(rest) && /当てはまる/.test(compact));
+        return ok ? { num } : null;
+      };
+      const l3Of = l => { const m = /^\(\s*(\d{1,2})(?:\s*\)|\s+)(.*)$/.exec(l); return m ? { n: parseInt(m[1], 10) } : null; };
+
+      let d = 0, lastM = 0, lastN = 0, cur = null, curM = null, headers = 0;
+      const mids = [];
+      const newDaimon = n => { d = (n && n > d) ? n : d + 1; lastM = 0; lastN = 0; cur = null; curM = null; };
+      src.forEach(l => {
+        const ex = /^【?\s*大問\s*([0-9]+)\s*】?/.exec(l);
+        if (ex) { d = parseInt(ex[1], 10); lastM = 0; lastN = 0; cur = null; curM = null; headers++; return; }
+        const h = headerOf(l);
+        if (h) { headers++; newDaimon(h.n); return; }
+        const t2 = l2Of(l);
+        if (t2) {
+          if (t2.num === lastM + 1 || (t2.num === 1 && lastM >= 2)) {
+            if (t2.num === 1 && lastM >= 2) newDaimon(null);   // 見出しが読めなくても、番号が1に戻れば次の大問
+            if (d === 0) d = 1;
+            lastM = t2.num; lastN = 0;
+            curM = { d, m: t2.num, raw: l, lines: [l], kids: [] };
+            mids.push(curM); cur = curM;
+            return;
+          }
+          if (t2.num === 1 && lastM === 1 && curM && !curM.kids.length) {   // 図の周りの記号を「1」と読んだあとに、本物の「1」が来たとき
+            curM.raw = l; curM.lines = [l]; cur = curM;
+            return;
+          }
+        }
+        const t3 = l3Of(l);
+        if (t3 && curM && t3.n > lastN && t3.n <= lastN + 2) {   // (1)(2)…の並び（1つ抜けても拾い、抜けは番号チェックで指摘する）
+          const kid = { n: t3.n, raw: l, lines: [l] };
+          curM.kids.push(kid); cur = kid; lastN = t3.n;
+          return;
+        }
+        if (cur) cur.lines.push(l);
+      });
+      const nKids = mids.reduce((n, m) => n + m.kids.length, 0);
+      if (!headers || mids.length < 3 || (!nKids && d < 2)) return null;
+      const items = [];
+      mids.forEach(mi => {
+        const push = (sub, raw, lines) => {
+          const block = lines.join(' ');
+          const pm = /[（(]\s*(?:配点\s*)?([0-9]+)\s*点\s*[）)]/.exec(block);
+          items.push({
+            key: sub == null ? `大問${mi.d}-問${mi.m}` : `大問${mi.d}-問${mi.m}(${sub})`,
+            section: `大問${mi.d}`, num: mi.m, sub, raw, points: pm ? parseInt(pm[1], 10) : null,
+            choices: detectChoices(block), h: true
+          });
+        };
+        if (mi.kids.length) mi.kids.forEach(k => push(k.n, k.raw, k.lines)); else push(null, mi.raw, mi.lines);
+      });
+      return items;
+    }
+
     // 問題用紙は大問ごとに分かれ、解答用紙・模範解答は「問1・問2…」の通し番号だけのとき、問題用紙の大問に合わせて読み替える
     function alignSections(qItems, items, rawText) {
       if (!items.length || /大\s*問|【\s*大|^\s*第\s*[0-9一二三四五六七八九十]+\s*問/m.test(rawText)) return items;
@@ -2492,6 +2677,8 @@
       });
     }
     function parseQuestionsFromText(rawText) {
+      const hier = parseHierarchical(rawText);   // 大問→中問→小問の3階層の形式なら、そちらで読む
+      if (hier) return hier;
       const normalized = normalizeOcrText(rawText);
       // 「(1) … (2) …」のように、1行に連番の設問が並んでいるとき（2段組をそのまま貼り付けた場合など）は、1つずつの行に分ける
       const splitInline = t => {
@@ -4438,6 +4625,7 @@
         const maskBlocks = bs => bs.map(b => Object.assign({}, b, { lines: maskOcrNoiseLines(b.lines) }));   // 図・表のなぞり読みによるゴミ行は検査しない
         const qBlocks = maskBlocks(dedupeBlocks(parseOcrBlocks(el.ocrQ.value)));
         const aBlocks = maskBlocks(dedupeBlocks(parseOcrBlocks(el.ocrA.value)));
+        const ocrInvolved = qBlocks.length > 0 || aBlocks.length > 0;   // 画像から読み取った文字を使っているか
         const fullQ = [rawQ, ...qBlocks.map(b => b.lines.join('\n'))].join('\n').trim();
         const fullA = [rawA, ...aBlocks.map(b => b.lines.join('\n'))].join('\n').trim();
 
@@ -4617,7 +4805,31 @@
             });
             if (ok) Object.assign(startPrev, tmp);
           })();
-          sections.forEach(sec => {
+          const hierMode = qItems.some(i => i.h);
+          if (hierMode) {
+            // 大問→中問→小問の3階層：中問の番号と、各中問の小問(n)の番号が、1から続いているかを調べる
+            const bySec = new Map();
+            qItems.forEach(i => {
+              if (!bySec.has(i.section)) bySec.set(i.section, new Map());
+              const mm = bySec.get(i.section);
+              if (!mm.has(i.num)) mm.set(i.num, []);
+              if (i.sub != null) mm.get(i.num).push(i.sub);
+            });
+            const lv = ocrInvolved ? 'warn' : 'error', note = ocrInvolved ? '（画像の読み取りで番号を取りこぼした可能性もあります）' : '';
+            bySec.forEach((mm, sec) => {
+              const nums = [...mm.keys()].sort((x, y) => x - y);
+              const miss = [];
+              for (let k = 1; k <= nums[nums.length - 1]; k++) if (!mm.has(k)) miss.push(`${k}`);
+              if (miss.length) issues.push({ level: lv, category: '設問番号の抜け・飛び', detail: `問題用紙の「${sec}」で、中問の番号 ${miss.join('・')} が抜けています。${note}` });
+              mm.forEach((subs, num) => {
+                if (!subs.length) return;
+                const ms = [];
+                for (let k = 1; k <= Math.max(...subs); k++) if (!subs.includes(k)) ms.push(`(${k})`);
+                if (ms.length) issues.push({ level: lv, category: '設問番号の抜け・飛び', detail: `問題用紙の「${sec} 中問${num}」で、小問 ${ms.join('・')} が抜けています。${note}` });
+              });
+            });
+          }
+          (hierMode ? [] : sections).forEach(sec => {
             const secQs = qItems.filter(i => i.section === sec);
             const seen = new Set();
             let prevNum = startPrev[sec] || 0;
@@ -4654,7 +4866,7 @@
             });
           });
 
-          const figMatches = normalizeOcrText(fullQ).match(/(?<![一-龥])(?:図|表)\s*[0-9]+(?!\s*[月日年時分点人番号問行個つ])/g) || [];   // 「地図 2（次の「2図」の数字）」や「図 2月」を図番号と数えない
+          const figMatches = normalizeOcrText(fullQ).match(/(?<![一-龥])(?:図|表)[ \t]*[0-9]{1,2}(?![0-9])(?![ \t]*[月日年時分点人番号問行個つ])/g) || [];   // 「地図 2（次の「2図」の数字）」や「図 2月」を図番号と数えない
           const figCounts = {};
           figMatches.forEach(m => {
             const norm = m.replace(/\s+/g, '');
@@ -4696,16 +4908,16 @@
 
             if (q && !a) {
               if (!answerSheetUnreadable) issues.push({
-                level: 'error',
+                level: (ocrInvolved && q.h) ? 'warn' : 'error',
                 category: '解答欄の欠落',
-                detail: `問題用紙にある「${key}」の解答欄が解答用紙に見当たりません。`
+                detail: `問題用紙にある「${key}」の解答欄が解答用紙に見当たりません。` + ((ocrInvolved && q.h) ? '（画像の読み取りで設問番号を取りこぼした可能性もあります。解答用紙の罫線の数と見比べてください）' : '')
               });
               statusHtml = '<span class="px-2.5 py-0.5 rounded-md bg-rose-100 text-rose-800 text-xs font-bold">解答欄なし</span>';
             } else if (!q && a) {
               issues.push({
-                level: 'error',
+                level: (ocrInvolved && a.h) ? 'warn' : 'error',
                 category: '不要な解答欄',
-                detail: `解答用紙にある「${key}」に対応する問題文が問題用紙に見当たりません。`
+                detail: `解答用紙にある「${key}」に対応する問題文が問題用紙に見当たりません。` + ((ocrInvolved && a.h) ? '（問題用紙の番号を読み取れていない可能性もあります）' : '')
               });
               statusHtml = '<span class="px-2.5 py-0.5 rounded-md bg-rose-100 text-rose-800 text-xs font-bold">問題なし</span>';
             } else if (q && a) {
@@ -5681,7 +5893,7 @@
           byLabel.set(it.section, s); secs.push(s);
         }
         const k = answerKindOf(it);
-        s.items.push({ num: it.num, points: it.points, kind: k.kind, lines: k.lines, choices: it.choices || [] });
+        s.items.push({ num: it.num, sub: it.sub != null ? it.sub : null, h: !!it.h, points: it.points, kind: k.kind, lines: k.lines, choices: it.choices || [] });
       });
       const all = secs.flatMap(s => s.items);
       const total = all.some(i => i.points !== null && i.points !== undefined) ? all.reduce((t, i) => t + (i.points || 0), 0) : null;
@@ -5694,6 +5906,16 @@
       model.sections.forEach((s, si) => {
         if (si > 0) lines.push('');
         lines.push(`【${s.label}】`);
+        if (s.items.some(i => i.h)) {   // 大問→中問→小問の3階層
+          let lastNum = null;
+          s.items.forEach(i => {
+            const pt = i.points !== null && i.points !== undefined ? ` （${i.points}点）` : '';
+            if (i.sub != null) { if (i.num !== lastNum) lines.push(`${i.num} 解答欄の枠`); lines.push(`(${i.sub}) 解答欄の枠${pt}`); }
+            else lines.push(`${i.num} 解答欄の枠${pt}`);
+            lastNum = i.num;
+          });
+          return;
+        }
         s.items.forEach(i => {
           const inner = (i.kind === 'choice' && i.choices.length) ? ` ${i.choices.join(' ・ ')} ` : ' 　　　　　　　 ';
           lines.push(`問${i.num} [${inner}]${i.points !== null && i.points !== undefined ? ` （${i.points}点）` : ''}`);
@@ -5713,7 +5935,7 @@
         const rows = s.items.map(i => {
           const style = i.kind === 'long' ? ` style="min-height:${Math.max(18, i.lines * 8)}mm"` : '';
           const ch = (opts.circle && i.choices.length) ? `<span class="sa-ch">${i.choices.map(c => `<span>${esc(c)}</span>`).join('')}</span>` : '';
-          return `<div class="sa-row"${style}><div class="sa-no">${i.num}</div><div class="sa-ans">${ch}</div><div class="sa-pt">${i.points !== null && i.points !== undefined ? i.points + '点' : ''}</div>${opts.score ? '<div class="sa-sc"></div>' : ''}</div>`;
+          return `<div class="sa-row"${style}><div class="sa-no">${i.num}${i.sub != null ? `(${i.sub})` : ''}</div><div class="sa-ans">${ch}</div><div class="sa-pt">${i.points !== null && i.points !== undefined ? i.points + '点' : ''}</div>${opts.score ? '<div class="sa-sc"></div>' : ''}</div>`;
         }).join('');
         return `<div class="sa-block">${heading}<div class="sa-grid${two ? ' two' : ''}${opts.score ? ' has-score' : ''}">${rows}</div></div>`;
       }).join('');

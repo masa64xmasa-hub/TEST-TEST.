@@ -1529,6 +1529,34 @@
       return r.sort((a, b) => a.y - b.y || a.x - b.x).slice(0, 6);
     }
 
+
+    // スキャンしたPDFは、ページ全体が1枚の画像として入っている。その画像を拡大縮小せずに1対1で描くと、画像の中身がそのまま得られる
+    // （拡大縮小すると文字がぼけて、読み取りの精度が落ちる）。1枚だけ・ページとほぼ同じ縦横比のときに限って使う
+    async function pdfNativeScale(lib, page) {
+      const base = page.getViewport({ scale: 1 });
+      const ol = await page.getOperatorList();
+      const imgs = [];
+      ol.fnArray.forEach((f, i) => { if (f === lib.OPS.paintImageXObject) imgs.push(ol.argsArray[i]); });
+      const big = imgs.filter(a => a && a.length >= 3 && a[1] >= 300 && a[2] >= 300);
+      if (big.length !== 1) return null;
+      const w = Math.round(big[0][1]), h = Math.round(big[0][2]);
+      if (!(w >= 700 && h >= 700 && w * h <= 40e6)) return null;
+      if (Math.abs(w / h - base.width / base.height) / (base.width / base.height) > 0.03) return null;   // 向きや余白が違うときは使わない
+      return { w, h, sx: w / base.width, sy: h / base.height };
+    }
+    async function renderPageImage(lib, page, hasText) {
+      let nat = null;
+      if (!hasText) { try { nat = await pdfNativeScale(lib, page); } catch (e) { console.warn('画像の大きさを調べられませんでした', e); } }
+      const vp = page.getViewport({ scale: nat ? nat.sx : (hasText ? 1.2 : 2.5) });
+      const canvas = document.createElement('canvas');
+      canvas.width = nat ? nat.w : Math.floor(vp.width);
+      canvas.height = nat ? nat.h : Math.floor(vp.height);
+      const opts = { canvasContext: canvas.getContext('2d'), viewport: vp };
+      if (nat) opts.transform = [1, 0, 0, nat.sy / nat.sx, 0, 0];
+      await page.render(opts).promise;
+      return { dataUrl: nat ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.85), native: !!nat };
+    }
+
     async function addPdf(target, file) {
       const list = TGT[target].list();
       // 同じPDFをもう一度取り込んだときは、前回の分を置き換える（二重に取り込まない）
@@ -1543,7 +1571,7 @@
         const lib = await loadPdfJs();
         const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
         const n = Math.min(pdf.numPages, PDF_MAX_PAGES);
-        let textPages = 0, figCount = 0;
+        let textPages = 0, figCount = 0, nativePages = 0;
         for (let i = 1; i <= n; i++) {
           el.progressText.textContent = `PDF「${file.name}」を取り込み中（${i}/${n}ページ）...`;
           el.progressBar.style.width = Math.round(10 + 80 * i / n) + '%';
@@ -1551,15 +1579,12 @@
           const tc = await page.getTextContent();
           const lines = pdfTextToLines(tc.items);
           const hasText = lines.join('').length >= 20;
-          const vp = page.getViewport({ scale: hasText ? 1.2 : 2.5 });
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.floor(vp.width);
-          canvas.height = Math.floor(vp.height);
-          await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+          const pgImg = await renderPageImage(lib, page, hasText);
+          if (pgImg.native) nativePages++;
           list.push({
             id: ++state.imageSeq,
             name: `${file.name} ${i}ページ`,
-            dataUrl: canvas.toDataURL('image/jpeg', 0.85),
+            dataUrl: pgImg.dataUrl,
             preText: hasText ? lines.join('\n') : null
           });
           if (hasText) textPages++;
@@ -1591,7 +1616,7 @@
         }
         let msg = `${TGT[target].label}にPDF ${n}ページを追加しました`;
         if (pdf.numPages > n) msg += `（上限のため先頭${PDF_MAX_PAGES}ページのみ）`;
-        if (n - textPages > 0) msg += `。${n - textPages}ページは画像として文字を読み取ります`;
+        if (n - textPages > 0) msg += `。${n - textPages}ページは画像として文字を読み取ります` + (nativePages ? `（うち${nativePages}ページは、PDFの画像を拡大縮小せずに使います）` : '');
         if (figCount) msg += `。ページ内の図・グラフ・写真 ${figCount}点を別の画像として取り出しました`;
         showToast(msg);
       } catch (err) {
@@ -1899,9 +1924,36 @@
       });
       return { text: lines.join('\n'), counts };
     }
+    // 読み取り用の部品（日本語の辞書つき）を、ページごとに作り直さず使い回す。しばらく使わなければ片づける
+    let ocrWorker = null, ocrWorkerTimer = null;
+    async function ocrRun(img, dpi) {
+      clearTimeout(ocrWorkerTimer);
+      try {
+        if (typeof Tesseract.createWorker === 'function') {
+          if (!ocrWorker) ocrWorker = Tesseract.createWorker('jpn+eng');
+          const w = await ocrWorker;
+          try { await w.setParameters({ user_defined_dpi: String(dpi) }); } catch (e) { /* 解像度を指定できなくても、読み取りは続ける */ }
+          const r = await w.recognize(img);
+          ocrWorkerTimer = setTimeout(() => { const o = ocrWorker; ocrWorker = null; if (o) o.then(x => x.terminate()).catch(() => {}); }, 120000);
+          return r;
+        }
+      } catch (e) {
+        console.warn('読み取り用の部品の再利用に失敗しました', e);
+        const o = ocrWorker; ocrWorker = null; if (o) o.then(x => x.terminate()).catch(() => {});
+      }
+      return Tesseract.recognize(img, 'jpn+eng');
+    }
+    // 画像の大きさから、A4用紙として読み取ったときの解像度（dpi）を見積もる
+    const ocrDpiOf = im => Math.max(120, Math.min(400, Math.round(Math.max(im.width, im.height) / 11.69)));
     async function ocrRecognize(dataUrl, opts) {
       // 罫線を消して列ごとに読む処理は、枠線の表になっている解答用紙だけに使う（問題用紙は、文が途中で切れたり、図の枠を表と取り違えたりするため、元の画像をそのまま読む）
-      if (!(opts && opts.table)) { state.ocrNote = '元の画像をそのまま読み取り'; const r0 = await Tesseract.recognize(dataUrl, 'jpn+eng'); return { data: { text: r0.data.text || '', structure: '' } }; }
+      if (!(opts && opts.table)) {
+        let dpi = 175;
+        try { dpi = ocrDpiOf(await loadImageEl(dataUrl)); } catch (e) { /* 見積もれなければ既定値 */ }
+        state.ocrNote = `元の画像をそのまま読み取り（${dpi}dpi）`;
+        const r0 = await ocrRun(dataUrl, dpi);
+        return { data: { text: r0.data.text || '', structure: '' } };
+      }
       let parts = [dataUrl], note = '罫線の除去：なし（罫線が少ない用紙として読み取り）';
       try {
         const r = await removeTableLines(dataUrl);
@@ -1916,9 +1968,11 @@
         note += `／表の罫線から解答欄を${st.counts.reduce((a, b) => a + b, 0)}個（大問ごと ${st.counts.join('・')}）と数えました`;
       }
       state.ocrNote = note; console.log('[OCR]', note);
-      if (parts.length === 1) { const r = await Tesseract.recognize(parts[0], 'jpn+eng'); return { data: { text: r.data.text || '', structure } }; }
+      let tdpi = 180;
+      try { tdpi = ocrDpiOf(await loadImageEl(dataUrl)); } catch (e) { /* 見積もれなければ既定値 */ }
+      if (parts.length === 1) { const r = await ocrRun(parts[0], tdpi); return { data: { text: r.data.text || '', structure } }; }
       const texts = [];
-      for (const u of parts) texts.push(((await Tesseract.recognize(u, 'jpn+eng')).data.text || '').trim());   // 左の列から順に読む
+      for (const u of parts) texts.push(((await ocrRun(u, tdpi)).data.text || '').trim());   // 左の列から順に読む
       return { data: { text: texts.join('\n'), structure } };
     }
     async function readPdfAsText(file) {
@@ -1931,11 +1985,7 @@
         const lines = pdfTextToLines((await page.getTextContent()).items);
         if (lines.join('').length >= 20) out.push(lines.join('\n'));
         else {
-          const vp = page.getViewport({ scale: 2.5 });
-          const c = document.createElement('canvas');
-          c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-          await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-          const r = await ocrRecognize(c.toDataURL('image/jpeg', 0.85));
+          const r = await ocrRecognize((await renderPageImage(lib, page, false)).dataUrl);
           out.push((r.data.text || '').trim());
         }
         page.cleanup();
@@ -2290,7 +2340,7 @@
           const res = await ocrRecognize(todo[i].dataUrl, { table: target === 'answer' });
           text = (res.data.text || '').split(/\r?\n/).filter(l => l.trim()).join('\n');
           structure = res.data.structure || '';
-          text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-02e）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
+          text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-02f）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
         }
         if (structure) {
           // 罫線から数えた解答欄の構造を本体にし、文字の読み取り結果は「参考」として別の枠に置く（検査には使わない）
@@ -2298,7 +2348,7 @@
           parts.push(`▼画像${todo[i].id}: ${todo[i].name}${REF_BLOCK_SUFFIX}\n${text.split('\n').slice(1).join('\n')}`);
         } else parts.push(`▼画像${todo[i].id}: ${todo[i].name}\n${text}`);
       }
-      if (state.ocrNote) { showToast(state.ocrNote + '（版 2026-12-02e）'); state.ocrNote = ''; }
+      if (state.ocrNote) { showToast(state.ocrNote + '（版 2026-12-02f）'); state.ocrNote = ''; }
       const base = ta.value.replace(/\s+$/, '');
       ta.value = (base ? base + '\n' : '') + parts.join('\n');
       const details = ta.closest('details');

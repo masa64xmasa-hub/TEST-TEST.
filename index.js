@@ -1,15 +1,16 @@
 // TEST-TEST. 有料AIチェック用 Cloudflare Worker
 //
 // エンドポイント
+//   POST /api/ocr            Google Cloud Visionで1ページをOCR
 //   POST /api/ai-check        ライセンスキーを確認し、AIで校正して結果を返す
 //   GET  /api/license-status  キーの有効性と今月の残り回数を返す
 //   GET  /api/key             購入直後の完了ページ用。session_id からキーを返す
 //   POST /api/stripe-webhook  Stripeからの通知(キー発行・停止)
 //
 // 必要な設定(wrangler.toml / wrangler secret)
-//   vars:    ALLOWED_ORIGIN, MONTHLY_LIMIT, AI_MODEL, MAX_CHARS
+//   vars:    ALLOWED_ORIGIN, MONTHLY_LIMIT, AI_MODEL, MAX_CHARS, OCR_MONTHLY_LIMIT
 //   KV:      LICENSES
-//   secrets: ANTHROPIC_API_KEY, STRIPE_WEBHOOK_SECRET
+//   secrets: ANTHROPIC_API_KEY, STRIPE_WEBHOOK_SECRET, GOOGLE_VISION_API_KEY
 
 const enc = new TextEncoder();
 
@@ -23,6 +24,9 @@ export default {
     }
 
     try {
+      if (url.pathname === '/api/ocr' && request.method === 'POST') {
+        return await visionOcr(request, env, cors);
+      }
       if (url.pathname === '/api/ai-check' && request.method === 'POST') {
         return await aiCheck(request, env, cors);
       }
@@ -85,6 +89,112 @@ async function getUsage(env, key) {
 
 function monthlyLimit(env) {
   return parseInt(env.MONTHLY_LIMIT || '30', 10);
+}
+
+async function readJsonLimited(request, maxBytes) {
+  if (!request.body) throw new Error('bad_request');
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error('too_large');
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new Error('bad_request');
+  }
+}
+
+async function reserveVisionUnit(env) {
+  const limit = parseInt(env.OCR_MONTHLY_LIMIT || '950', 10);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('ocr_config');
+  const key = `google-ocr:${monthStamp()}`;
+  const used = parseInt((await env.LICENSES.get(key)) || '0', 10) || 0;
+  if (used >= limit) return { limited: true, used, limit };
+  const next = used + 1;
+  // KVの更新は厳密な排他ではないため、Google Cloud側の利用上限・予算設定も必要。
+  await env.LICENSES.put(key, String(next), { expirationTtl: 60 * 60 * 24 * 40 });
+  return { limited: false, used: next, limit };
+}
+
+async function visionOcr(request, env, cors) {
+  if (request.headers.get('Origin') !== env.ALLOWED_ORIGIN) return json({ error: 'forbidden' }, 403, cors);
+  if (!env.GOOGLE_VISION_API_KEY) return json({ error: 'ocr_not_configured' }, 503, cors);
+
+  let body;
+  try {
+    body = await readJsonLimited(request, 9_500_000);
+  } catch (e) {
+    return e.message === 'too_large'
+      ? json({ error: 'too_large' }, 413, cors)
+      : json({ error: 'bad_request' }, 400, cors);
+  }
+  if (!body || body.mimeType !== 'image/jpeg' || typeof body.image !== 'string') {
+    return json({ error: 'bad_request' }, 400, cors);
+  }
+  if (body.image.length > 9_000_000) return json({ error: 'too_large' }, 413, cors);
+  if (body.image.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.image)) {
+    return json({ error: 'bad_request' }, 400, cors);
+  }
+
+  let usage;
+  try {
+    usage = await reserveVisionUnit(env);
+  } catch (e) {
+    console.error('ocr quota setup failed:', e && e.message);
+    return json({ error: 'server_error' }, 500, cors);
+  }
+  if (usage.limited) return json({ error: 'ocr_quota_exceeded', usage: { used: usage.used, limit: usage.limit } }, 429, cors);
+
+  let apiRes;
+  try {
+    apiRes = await fetch(`https://vision.googleapis.com/v1/images:annotate?key=${encodeURIComponent(env.GOOGLE_VISION_API_KEY)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requests: [{
+          image: { content: body.image },
+          features: [{ type: 'DOCUMENT_TEXT_DETECTION' }],
+          imageContext: { languageHints: ['ja'] }
+        }]
+      }),
+      signal: AbortSignal.timeout(55000)
+    });
+  } catch (e) {
+    console.error('Google Vision request failed:', e && e.message);
+    return json({ error: 'ocr_unavailable' }, 502, cors);
+  }
+
+  if (!apiRes.ok) {
+    console.error('Google Vision status:', apiRes.status);
+    return json({ error: 'ocr_unavailable' }, 502, cors);
+  }
+  let data;
+  try {
+    data = await apiRes.json();
+  } catch {
+    return json({ error: 'ocr_unavailable' }, 502, cors);
+  }
+  const response = data.responses && data.responses[0];
+  if (!response || response.error) return json({ error: 'ocr_unavailable' }, 502, cors);
+  const text = response.fullTextAnnotation && response.fullTextAnnotation.text
+    ? response.fullTextAnnotation.text
+    : response.textAnnotations && response.textAnnotations[0] && response.textAnnotations[0].description || '';
+  return json({ text, usage: { used: usage.used, limit: usage.limit } }, 200, cors);
 }
 
 async function loadActiveLicense(env, key) {

@@ -1,5 +1,5 @@
 name = "test-test-api"
-main = "src/index.js"
+main = "index.js"
 compatibility_date = "2025-01-01"
 
 [vars]
@@ -11,6 +11,8 @@ MONTHLY_LIMIT = "30"
 AI_MODEL = "claude-haiku-5-5"
 # 1回に送れる合計文字数
 MAX_CHARS = "20000"
+# Google Vision OCRの月間上限（無料枠を超えないためのWorker側上限）
+OCR_MONTHLY_LIMIT = "950"
 
 [[kv_namespaces]]
 binding = "LICENSES"
@@ -19,3 +21,4 @@ id = "REPLACE_WITH_KV_NAMESPACE_ID"   # `npx wrangler kv namespace create LICENS
 # 秘密の値はファイルに書かず、次のコマンドで登録します
 #   npx wrangler secret put ANTHROPIC_API_KEY
 #   npx wrangler secret put STRIPE_WEBHOOK_SECRET
+#   npx wrangler secret put GOOGLE_VISION_API_KEY

@@ -196,6 +196,25 @@
         </label>
       </div>
 
+      <fieldset class="border-t border-slate-100 pt-3">
+        <legend class="text-xs font-bold text-slate-700 mb-2">画像OCRの精度</legend>
+        <div class="flex flex-wrap gap-x-5 gap-y-2">
+          <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <input id="ocr-quality-normal" type="radio" name="ocr-quality" value="normal" class="accent-indigo-600" />
+            <span>通常精度 <span class="text-slate-500">（1回読み取り・速い）</span></span>
+          </label>
+          <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <input id="ocr-quality-high" type="radio" name="ocr-quality" value="high" checked class="accent-indigo-600" />
+            <span>高精度 <span class="text-slate-500">（2通りで読み取り、信頼度の高い結果を採用・時間がかかる）</span></span>
+          </label>
+          <label id="ocr-quality-google-label" class="inline-flex items-center gap-2 text-xs text-slate-500 cursor-not-allowed select-none">
+            <input id="ocr-quality-google" type="radio" name="ocr-quality" value="google" disabled class="accent-indigo-600" />
+            <span>Google Cloud Vision <span id="ocr-google-hint">（外部OCR・Worker設定後に利用可能）</span></span>
+          </label>
+        </div>
+        <p class="text-[11px] text-slate-500">Google Visionは月1,000ページ分まで無料枠があります。超過分は有料です。外部OCRを選んだ場合、画像は送信前確認の後にGoogleへ送られます。</p>
+      </fieldset>
+
       <!-- 漢字・誤字チェックの詳細設定 -->
       <div class="flex flex-wrap items-start gap-3 border-t border-slate-100 pt-3">
         <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 max-w-full">
@@ -480,6 +499,23 @@
         <div class="flex justify-end gap-2 pt-2">
           <button value="cancel" class="px-4 py-2 text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg">やめる</button>
           <button value="ok" class="px-4 py-2 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg">同意して送信する</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="google-ocr-confirm" class="rounded-2xl p-0 w-[92vw] max-w-md backdrop:bg-black/40">
+      <form method="dialog" class="p-5 space-y-3">
+        <h3 class="text-base font-bold text-slate-900">外部OCRのため、画像をGoogleへ送信します</h3>
+        <ul class="list-disc pl-5 text-sm text-slate-700 space-y-1.5">
+          <li id="google-ocr-page-count">送信する画像を確認しています。</li>
+          <li>送信先はGoogle Cloud Visionです。当サイトのWorkerは画像を保存せず、OCR結果だけを返します。</li>
+          <li>月1,000ページ分の無料枠を超えると課金されます（公式料金では超過分は1,000ページあたり1.50米ドル）。このWorkerの上限は月950ページですが、同じGoogle Cloudプロジェクトの他の利用や同時アクセスにより無料枠を超える可能性があります。</li>
+          <li>利用にはGoogle Cloudプロジェクト、Vision APIの有効化、APIキーと請求設定が必要です。無料枠内でも請求アカウントの設定を求められる場合があります。</li>
+          <li>生徒の氏名などの個人情報や、外部送信が禁止されている資料を含まないことを確認してください。</li>
+        </ul>
+        <div class="flex justify-end gap-2 pt-2">
+          <button value="cancel" class="px-4 py-2 text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg">やめる</button>
+          <button value="ok" class="px-4 py-2 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg">画像を送信する</button>
         </div>
       </form>
     </dialog>
@@ -847,6 +883,13 @@
       chkGrammar: document.getElementById('chk-grammar'),
       chkNumbering: document.getElementById('chk-numbering'),
       chkConsistency: document.getElementById('chk-consistency'),
+      ocrQualityNormal: document.getElementById('ocr-quality-normal'),
+      ocrQualityHigh: document.getElementById('ocr-quality-high'),
+      ocrQualityGoogle: document.getElementById('ocr-quality-google'),
+      ocrGoogleLabel: document.getElementById('ocr-quality-google-label'),
+      ocrGoogleHint: document.getElementById('ocr-google-hint'),
+      googleOcrConfirm: document.getElementById('google-ocr-confirm'),
+      googleOcrPageCount: document.getElementById('google-ocr-page-count'),
       selectStrict: document.getElementById('select-strictness'),
       customDict: document.getElementById('text-custom-dict'),
       selectSubject: document.getElementById('select-subject'),
@@ -935,6 +978,44 @@
       apiBase: '',     // 例: 'https://test-test-api.<アカウント名>.workers.dev'
       purchaseUrl: ''  // StripeのPayment LinkのURL
     };
+    const OCR_CONFIG = {
+      apiBase: ''      // Cloudflare WorkerのURL。例: 'https://test-test-api.<アカウント名>.workers.dev'
+    };
+    let googleOcrConsentGranted = false;
+    if (OCR_CONFIG.apiBase) {
+      el.ocrQualityGoogle.disabled = false;
+      el.ocrQualityGoogle.parentElement.classList.remove('text-slate-500', 'cursor-not-allowed');
+      el.ocrQualityGoogle.parentElement.classList.add('text-slate-700', 'cursor-pointer');
+      el.ocrGoogleHint.textContent = '（外部OCR・月1,000ページ無料枠）';
+    }
+
+    function selectedOcrQuality() {
+      return el.ocrQualityGoogle.checked ? 'google' : el.ocrQualityNormal.checked ? 'normal' : 'high';
+    }
+
+    function confirmGoogleOcrSend(count) {
+      if (googleOcrConsentGranted) return Promise.resolve(true);
+      el.googleOcrPageCount.textContent = `送信する画像：${count}枚（PDFの文字情報が使えるページと、切り出した図画像は含みません）。`;
+      return new Promise(resolve => {
+        el.googleOcrConfirm.addEventListener('close', () => {
+          const accepted = el.googleOcrConfirm.returnValue === 'ok';
+          googleOcrConsentGranted = accepted;
+          resolve(accepted);
+        }, { once: true });
+        el.googleOcrConfirm.returnValue = 'cancel';
+        el.googleOcrConfirm.showModal();
+      });
+    }
+
+    function googleOcrErrorMessage(status, data) {
+      const code = data && data.error;
+      if (code === 'ocr_quota_exceeded') return 'このWorkerで設定された月間OCR上限に達しました。翌月までお待ちください。';
+      if (code === 'ocr_not_configured') return 'Google VisionのAPIキーがWorkerに設定されていません。';
+      if (code === 'too_large') return '画像が大きすぎて外部OCRに送信できません。画像を小さくするか、ローカルOCRを選んでください。';
+      if (code === 'bad_request') return '外部OCRに送る画像を読み取れませんでした。';
+      if (code === 'ocr_unavailable') return 'Google Visionに接続できませんでした。API設定・ネットワークを確認してください。';
+      return `外部OCRでエラーが起きました（${status}）。時間をおいてもう一度お試しください。`;
+    }
     const AI_KEY_STORAGE = 'tt_license_key';
     const aiEl = {
       radio: document.getElementById('radio-ai'),
@@ -1721,7 +1802,10 @@
         if (!text && !images.length) showToast(`「${file.name}」から文字や画像を読み取れませんでした`);
       } catch (err) {
         console.error(err);
-        showToast(`「${file.name}」を読み込めませんでした: ` + (err && err.message ? err.message : err));
+        const message = err && err.message === 'google_ocr_cancelled'
+          ? '外部OCRの送信をキャンセルしました'
+          : `「${file.name}」を読み込めませんでした: ` + (err && err.message ? err.message : err);
+        showToast(message);
       } finally { el.progressBox.classList.add('hidden'); }
     }
     async function readExcelFile(file) {
@@ -1943,34 +2027,145 @@
       }
       return Tesseract.recognize(img, 'jpn+eng');
     }
+    async function ocrGoogleRun(dataUrl, alreadyConsented = false) {
+      if (!OCR_CONFIG.apiBase) throw new Error('Google Cloud VisionのWorkerが設定されていません');
+      if (!alreadyConsented && !(await confirmGoogleOcrSend(1))) throw new Error('google_ocr_cancelled');
+      try {
+        const im = await loadImageEl(dataUrl);
+        const scale = Math.min(1, 2800 / Math.max(im.naturalWidth, im.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(im.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(im.naturalHeight * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('外部OCR用の画像を準備できませんでした');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(im, 0, 0, canvas.width, canvas.height);
+        const image = canvas.toDataURL('image/jpeg', 0.88).split(',')[1];
+        const base = OCR_CONFIG.apiBase.replace(/\/+$/, '');
+        const res = await fetch(base + '/api/ocr', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image, mimeType: 'image/jpeg' }),
+          signal: AbortSignal.timeout(60000)
+        });
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* エラー応答がJSONでない場合 */ }
+        if (!res.ok) throw new Error(googleOcrErrorMessage(res.status, data));
+        if (typeof data.text !== 'string') throw new Error('Google Visionから文字を取得できませんでした');
+        return { data: { text: data.text, structure: '' } };
+      } finally {
+        if (!alreadyConsented) googleOcrConsentGranted = false;
+      }
+    }
     // 画像の大きさから、A4用紙として読み取ったときの解像度（dpi）を見積もる
     const ocrDpiOf = im => Math.max(120, Math.min(400, Math.round(Math.max(im.width, im.height) / 11.69)));
+    function otsuThreshold(imageData) {
+      const pixels = imageData.data;
+      const histogram = new Uint32Array(256);
+      const total = pixels.length / 4;
+      let sum = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const gray = Math.round(0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]);
+        histogram[gray]++;
+        sum += gray;
+      }
+      let backgroundWeight = 0, backgroundSum = 0, bestVariance = -1, threshold = 127;
+      for (let t = 0; t < 256; t++) {
+        backgroundWeight += histogram[t];
+        if (!backgroundWeight) continue;
+        const foregroundWeight = total - backgroundWeight;
+        if (!foregroundWeight) break;
+        backgroundSum += t * histogram[t];
+        const backgroundMean = backgroundSum / backgroundWeight;
+        const foregroundMean = (sum - backgroundSum) / foregroundWeight;
+        const variance = backgroundWeight * foregroundWeight * (backgroundMean - foregroundMean) ** 2;
+        if (variance > bestVariance) {
+          bestVariance = variance;
+          threshold = t;
+        }
+      }
+      return threshold;
+    }
+    async function makeBinarizedOcrImage(dataUrl) {
+      const im = await loadImageEl(dataUrl);
+      const scale = Math.min(1.5, 3200 / Math.max(im.naturalWidth, im.naturalHeight));
+      const w = Math.max(1, Math.round(im.naturalWidth * scale));
+      const h = Math.max(1, Math.round(im.naturalHeight * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('OCR前処理用のキャンバスを作成できませんでした');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(im, 0, 0, w, h);
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const threshold = otsuThreshold(imageData);
+      const pixels = imageData.data;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const gray = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+        const value = gray <= threshold ? 0 : 255;
+        pixels[i] = pixels[i + 1] = pixels[i + 2] = value;
+        pixels[i + 3] = 255;
+      }
+      ctx.putImageData(imageData, 0, 0);
+      return {
+        dataUrl: canvas.toDataURL('image/png'),
+        dpi: Math.max(120, Math.min(400, Math.round(ocrDpiOf(im) * scale)))
+      };
+    }
+    async function ocrBest(dataUrl, dpi) {
+      const enhanced = await makeBinarizedOcrImage(dataUrl);
+      const originalResult = await ocrRun(dataUrl, dpi);
+      const enhancedResult = await ocrRun(enhanced.dataUrl, enhanced.dpi);
+      const originalConfidence = Number(originalResult.data && originalResult.data.confidence);
+      const enhancedConfidence = Number(enhancedResult.data && enhancedResult.data.confidence);
+      return Number.isFinite(enhancedConfidence) && (!Number.isFinite(originalConfidence) || enhancedConfidence > originalConfidence)
+        ? enhancedResult
+        : originalResult;
+    }
     function isExtractedFigureImage(img) {
       return /(?:の図|ページの図)[0-9０-９]+$/.test(img && img.name || '');
     }
     async function maskLikelyFigures(dataUrl) {
       try {
         const im = await loadImageEl(dataUrl);
-        const sc = Math.min(1, 1600 / im.naturalWidth);
-        const w = Math.max(1, Math.round(im.naturalWidth * sc));
-        const h = Math.max(1, Math.round(im.naturalHeight * sc));
+        const detectScale = Math.min(1, 1600 / im.naturalWidth);
+        const detectW = Math.max(1, Math.round(im.naturalWidth * detectScale));
+        const detectH = Math.max(1, Math.round(im.naturalHeight * detectScale));
+        const detectCanvas = document.createElement('canvas');
+        detectCanvas.width = detectW;
+        detectCanvas.height = detectH;
+        const detectCtx = detectCanvas.getContext('2d', { willReadFrequently: true });
+        if (!detectCtx) throw new Error('画像検出用のキャンバスを作成できませんでした');
+        detectCtx.fillStyle = '#fff';
+        detectCtx.fillRect(0, 0, detectW, detectH);
+        detectCtx.drawImage(im, 0, 0, detectW, detectH);
+        const regions = detectFigureRegions(detectCtx.getImageData(0, 0, detectW, detectH).data, detectW, detectH);
+        if (!regions.length) return { dataUrl, count: 0 };
+        const outputScale = Math.min(1, 3200 / im.naturalWidth);
+        const w = Math.max(1, Math.round(im.naturalWidth * outputScale));
+        const h = Math.max(1, Math.round(im.naturalHeight * outputScale));
+        const scaleX = w / detectW, scaleY = h / detectH;
         const canvas = document.createElement('canvas');
         canvas.width = w;
         canvas.height = h;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('マスク画像用のキャンバスを作成できませんでした');
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(im, 0, 0, w, h);
-        const regions = detectFigureRegions(ctx.getImageData(0, 0, w, h).data, w, h);
-        if (!regions.length) return { dataUrl, count: 0 };
         regions.forEach(r => {
           const pad = 10;
           ctx.fillStyle = '#fff';
           ctx.fillRect(
-            Math.max(0, r.x - pad),
-            Math.max(0, r.y - pad),
-            Math.min(w, r.x + r.w + pad) - Math.max(0, r.x - pad),
-            Math.min(h, r.y + r.h + pad) - Math.max(0, r.y - pad)
+            Math.max(0, Math.round(r.x * scaleX) - pad),
+            Math.max(0, Math.round(r.y * scaleY) - pad),
+            Math.min(w, Math.round((r.x + r.w) * scaleX) + pad) - Math.max(0, Math.round(r.x * scaleX) - pad),
+            Math.min(h, Math.round((r.y + r.h) * scaleY) + pad) - Math.max(0, Math.round(r.y * scaleY) - pad)
           );
         });
         return { dataUrl: canvas.toDataURL('image/png'), count: regions.length };
@@ -1980,14 +2175,25 @@
       }
     }
     async function ocrRecognize(dataUrl, opts) {
+      const quality = opts && opts.quality
+        ? opts.quality
+        : opts && typeof opts.highQuality === 'boolean'
+          ? opts.highQuality ? 'high' : 'normal'
+          : selectedOcrQuality();
+      const recognize = (url, dpi) => quality === 'google' ? ocrGoogleRun(url, !!(opts && opts.externalConsent)) : quality === 'high' ? ocrBest(url, dpi) : ocrRun(url, dpi);
       // 罫線を消して列ごとに読む処理は、枠線の表になっている解答用紙だけに使う（問題用紙は、文が途中で切れたり、図の枠を表と取り違えたりするため、元の画像をそのまま読む）
       if (!(opts && opts.table)) {
         let dpi = 175;
         try { dpi = ocrDpiOf(await loadImageEl(dataUrl)); } catch (e) { /* 見積もれなければ既定値 */ }
+        const qualityNote = quality === 'google'
+          ? 'Google Cloud Vision（外部OCR）'
+          : quality === 'high'
+            ? '高精度（原画像と高解像度二値化画像を比較）'
+            : '通常精度（1回読み取り）';
         state.ocrNote = opts && opts.maskedCount
-          ? `画像らしい領域を${opts.maskedCount}か所、白く塗りつぶして本文だけを読み取り（${dpi}dpi）`
-          : `元の画像をそのまま読み取り（${dpi}dpi）`;
-        const r0 = await ocrRun(dataUrl, dpi);
+          ? `画像らしい領域を${opts.maskedCount}か所マスクし、${qualityNote}（${dpi}dpi）`
+          : `${qualityNote}（${dpi}dpi）`;
+        const r0 = await recognize(dataUrl, dpi);
         return { data: { text: r0.data.text || '', structure: '' } };
       }
       let parts = [dataUrl], note = '罫線の除去：なし（罫線が少ない用紙として読み取り）';
@@ -2003,12 +2209,13 @@
         structure = st.text;
         note += `／表の罫線から解答欄を${st.counts.reduce((a, b) => a + b, 0)}個（大問ごと ${st.counts.join('・')}）と数えました`;
       }
+      note += quality === 'google' ? '／Google Cloud Vision（外部OCR）' : quality === 'high' ? '／高精度OCR（2通りを比較）' : '／通常精度OCR（1回読み取り）';
       state.ocrNote = note; console.log('[OCR]', note);
       let tdpi = 180;
       try { tdpi = ocrDpiOf(await loadImageEl(dataUrl)); } catch (e) { /* 見積もれなければ既定値 */ }
-      if (parts.length === 1) { const r = await ocrRun(parts[0], tdpi); return { data: { text: r.data.text || '', structure } }; }
+      if (parts.length === 1) { const r = await recognize(parts[0], tdpi); return { data: { text: r.data.text || '', structure } }; }
       const texts = [];
-      for (const u of parts) texts.push(((await ocrRun(u, tdpi)).data.text || '').trim());   // 左の列から順に読む
+      for (const u of parts) texts.push(((await recognize(u, tdpi)).data.text || '').trim());   // 左の列から順に読む
       return { data: { text: texts.join('\n'), structure } };
     }
     async function readPdfAsText(file) {
@@ -2363,7 +2570,12 @@
       const label = TGT[target].label;
       const have = new Set(parseOcrBlocks(ta.value).map(b => b.id));
       const todo = force ? list.slice() : list.filter(img => !have.has(img.id));
-      if (!todo.length) return;
+      if (!todo.length) return true;
+      const quality = selectedOcrQuality();
+      const remoteCount = quality === 'google'
+        ? todo.filter(img => !img.preText && !isExtractedFigureImage(img)).length
+        : 0;
+      if (remoteCount && !(await confirmGoogleOcrSend(remoteCount))) return false;
       if (force) todo.forEach(img => removeOcrBlock(target, img.id));
       el.progressBox.classList.remove('hidden');
       const parts = [];
@@ -2383,10 +2595,10 @@
             ocrUrl = masked.dataUrl;
             maskedCount = masked.count;
           }
-          const res = await ocrRecognize(ocrUrl, { table: target === 'answer', maskedCount });
+          const res = await ocrRecognize(ocrUrl, { table: target === 'answer', maskedCount, quality, externalConsent: quality === 'google' });
           text = (res.data.text || '').split(/\r?\n/).filter(l => l.trim()).join('\n');
           structure = res.data.structure || '';
-          text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-02f）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
+          text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-06b）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
         }
         if (structure) {
           // 罫線から数えた解答欄の構造を本体にし、文字の読み取り結果は「参考」として別の枠に置く（検査には使わない）
@@ -2394,7 +2606,7 @@
           parts.push(`▼画像${todo[i].id}: ${todo[i].name}${REF_BLOCK_SUFFIX}\n${text.split('\n').slice(1).join('\n')}`);
         } else parts.push(`▼画像${todo[i].id}: ${todo[i].name}\n${text}`);
       }
-      if (state.ocrNote) { showToast(state.ocrNote + '（版 2026-12-02f）'); state.ocrNote = ''; }
+      if (state.ocrNote) { showToast(state.ocrNote + '（版 2026-12-06b）'); state.ocrNote = ''; }
       const base = ta.value.replace(/\s+$/, '');
       ta.value = (base ? base + '\n' : '') + parts.join('\n');
       const details = ta.closest('details');
@@ -2404,6 +2616,7 @@
         refreshHighlight(hk);
       }
       saveStateDebounced();
+      return true;
     }
 
     [['question', el.btnOcrQ], ['answer', el.btnOcrA], ['key', el.btnOcrK]].forEach(([target, btn]) => {
@@ -2415,12 +2628,14 @@
         }
         btn.disabled = true;
         try {
-          await ensureOcr(target, true);
-          showToast('画像の読み取りが完了しました。内容を確認してください');
+          const completed = await ensureOcr(target, true);
+          if (completed) showToast('画像の読み取りが完了しました。内容を確認してください');
+          else showToast('外部OCRの送信をキャンセルしました');
         } catch (err) {
           console.error(err);
           showToast('読み取りに失敗しました: ' + err.message);
         } finally {
+          googleOcrConsentGranted = false;
           el.progressBox.classList.add('hidden');
           btn.disabled = false;
         }
@@ -2507,6 +2722,7 @@
           oq: el.ocrQ.value, oa: el.ocrA.value, ok: el.ocrK.value, prev: el.textPrev.value,
           score: el.inputScore.value, scoreOn: el.chkScore.checked,
           typos: el.chkTypos.checked, grammar: el.chkGrammar.checked, numbering: el.chkNumbering.checked, consistency: el.chkConsistency.checked,
+          ocrQuality: selectedOcrQuality(),
           subject: el.selectSubject.value
         }));
       } catch (e) { /* 保存できない環境では何もしない */ }
@@ -2537,6 +2753,10 @@
         el.chkGrammar.checked = d.grammar !== false;
         el.chkNumbering.checked = d.numbering !== false;
         el.chkConsistency.checked = d.consistency !== false;
+        const quality = ['normal', 'high', 'google'].includes(d.ocrQuality) ? d.ocrQuality : 'high';
+        el.ocrQualityGoogle.checked = quality === 'google' && !el.ocrQualityGoogle.disabled;
+        el.ocrQualityHigh.checked = quality === 'high' || (quality === 'google' && el.ocrQualityGoogle.disabled);
+        el.ocrQualityNormal.checked = quality === 'normal';
         if (d.subject) el.selectSubject.value = d.subject;
         if (el.ocrQ.value.trim()) el.ocrQ.closest('details').open = true;
         if (el.ocrA.value.trim()) el.ocrA.closest('details').open = true;
@@ -2544,7 +2764,7 @@
       } catch (e) { /* 壊れた保存データは無視する */ }
     }
 
-    [el.chkScore, el.chkTypos, el.chkGrammar, el.chkNumbering, el.chkConsistency, el.selectSubject].forEach(x => x.addEventListener('change', saveStateDebounced));
+    [el.chkScore, el.chkTypos, el.chkGrammar, el.chkNumbering, el.chkConsistency, el.ocrQualityNormal, el.ocrQualityHigh, el.ocrQualityGoogle, el.selectSubject].forEach(x => x.addEventListener('change', saveStateDebounced));
     el.inputScore.addEventListener('input', saveStateDebounced);
     el.textKey.addEventListener('input', saveStateDebounced);
     el.ocrK.addEventListener('input', saveStateDebounced);
@@ -4530,7 +4750,7 @@
         const plainTable = s.tintFrac < 0.10 && s.vividFrac < 0.03 && s.textFrac >= 0.6 && s.bigBlob < 0.08;
         const colourTable = s.textFrac >= 0.95 && s.bigBlob < 0.01 && s.vividFrac < 0.05;
         if (gridOk && (plainTable || colourTable)) found.push(Object.assign({ kind: 'table' }, box, { s }));
-        else if (s.bigBlob < 0.05 && s.textFrac >= 0.72 && s.colorFrac < 0.05 && s.vividFrac < 0.01) return;   // 文字だけの囲み（会話文など）
+        else if (s.bigBlob < 0.05 && s.textFrac >= 0.72 && s.colorFrac < 0.05 && s.vividFrac < 0.01 && s.tintFrac < 0.05) return;   // 文字だけの囲み（会話文など）。淡い色が含まれる図は除外しない
         else found.push(Object.assign({ kind: photoLike(s) ? 'photo' : 'graph', container: box.w * box.h >= pageArea * 0.25 }, box, { s }));
       });
       // --- ② 枠のない、色のついた図・グラフ・イラスト
@@ -4717,16 +4937,22 @@
         if (!(await confirmAiSend())) return;
       }
 
+      if (selectedOcrQuality() === 'google') {
+        const remoteImages = [...state.questionImages, ...state.answerImages, ...state.keyImages]
+          .filter(img => !img.preText && !isExtractedFigureImage(img));
+        if (remoteImages.length && !(await confirmGoogleOcrSend(remoteImages.length))) return;
+      }
+
       el.btnCheck.disabled = true;
       el.progressBox.classList.remove('hidden');
       el.progressBar.style.width = '20%';
 
       try {
         state.ocrMaskedCount = 0;
-        await ensureOcr('question', true);
+        if (!(await ensureOcr('question', true))) return;
         el.progressBar.style.width = '55%';
-        await ensureOcr('answer', true);
-        await ensureOcr('key', true);
+        if (!(await ensureOcr('answer', true))) return;
+        if (!(await ensureOcr('key', true))) return;
         el.progressBar.style.width = '80%';
 
         const maskBlocks = bs => bs.map(b => Object.assign({}, b, { lines: maskOcrNoiseLines(b.lines) }));   // 図・表のなぞり読みによるゴミ行は検査しない
@@ -5214,6 +5440,7 @@
         console.error(err);
         showToast('解析中にエラーが発生しました: ' + err.message);
       } finally {
+        googleOcrConsentGranted = false;
         setTimeout(() => {
           el.progressBox.classList.add('hidden');
           el.btnCheck.disabled = false;

@@ -1961,8 +1961,7 @@
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(im, 0, 0, w, h);
-        const regions = detectFigureRegions(ctx.getImageData(0, 0, w, h).data, w, h)
-          .filter(r => r.kind !== 'table');
+        const regions = detectFigureRegions(ctx.getImageData(0, 0, w, h).data, w, h);
         if (!regions.length) return { dataUrl, count: 0 };
         regions.forEach(r => {
           const pad = 10;

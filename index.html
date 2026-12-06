@@ -1945,12 +1945,49 @@
     }
     // 画像の大きさから、A4用紙として読み取ったときの解像度（dpi）を見積もる
     const ocrDpiOf = im => Math.max(120, Math.min(400, Math.round(Math.max(im.width, im.height) / 11.69)));
+    function isExtractedFigureImage(img) {
+      return /(?:の図|ページの図)[0-9０-９]+$/.test(img && img.name || '');
+    }
+    async function maskLikelyFigures(dataUrl) {
+      try {
+        const im = await loadImageEl(dataUrl);
+        const sc = Math.min(1, 1600 / im.naturalWidth);
+        const w = Math.max(1, Math.round(im.naturalWidth * sc));
+        const h = Math.max(1, Math.round(im.naturalHeight * sc));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(im, 0, 0, w, h);
+        const regions = detectFigureRegions(ctx.getImageData(0, 0, w, h).data, w, h)
+          .filter(r => r.kind !== 'table');
+        if (!regions.length) return { dataUrl, count: 0 };
+        regions.forEach(r => {
+          const pad = 10;
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(
+            Math.max(0, r.x - pad),
+            Math.max(0, r.y - pad),
+            Math.min(w, r.x + r.w + pad) - Math.max(0, r.x - pad),
+            Math.min(h, r.y + r.h + pad) - Math.max(0, r.y - pad)
+          );
+        });
+        return { dataUrl: canvas.toDataURL('image/png'), count: regions.length };
+      } catch (e) {
+        console.warn('画像らしい領域のマスクに失敗しました', e);
+        return { dataUrl, count: 0 };
+      }
+    }
     async function ocrRecognize(dataUrl, opts) {
       // 罫線を消して列ごとに読む処理は、枠線の表になっている解答用紙だけに使う（問題用紙は、文が途中で切れたり、図の枠を表と取り違えたりするため、元の画像をそのまま読む）
       if (!(opts && opts.table)) {
         let dpi = 175;
         try { dpi = ocrDpiOf(await loadImageEl(dataUrl)); } catch (e) { /* 見積もれなければ既定値 */ }
-        state.ocrNote = `元の画像をそのまま読み取り（${dpi}dpi）`;
+        state.ocrNote = opts && opts.maskedCount
+          ? `画像らしい領域を${opts.maskedCount}か所、白く塗りつぶして本文だけを読み取り（${dpi}dpi）`
+          : `元の画像をそのまま読み取り（${dpi}dpi）`;
         const r0 = await ocrRun(dataUrl, dpi);
         return { data: { text: r0.data.text || '', structure: '' } };
       }
@@ -2335,9 +2372,19 @@
         let text, structure = '';
         if (todo[i].preText) {
           text = todo[i].preText; // PDFの文字情報をそのまま使う（OCR不要）
+        } else if (isExtractedFigureImage(todo[i])) {
+          // 埋め込み図・切り出し図は校正本文に文字として混ぜない
+          text = '';
         } else {
           el.progressText.textContent = `${label}の画像（${i + 1}/${todo.length}枚目）から文字を読み取り中...`;
-          const res = await ocrRecognize(todo[i].dataUrl, { table: target === 'answer' });
+          let ocrUrl = todo[i].dataUrl;
+          let maskedCount = 0;
+          if (target === 'question' || target === 'key') {
+            const masked = await maskLikelyFigures(todo[i].dataUrl);
+            ocrUrl = masked.dataUrl;
+            maskedCount = masked.count;
+          }
+          const res = await ocrRecognize(ocrUrl, { table: target === 'answer', maskedCount });
           text = (res.data.text || '').split(/\r?\n/).filter(l => l.trim()).join('\n');
           structure = res.data.structure || '';
           text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-02f）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
@@ -4676,10 +4723,11 @@
       el.progressBar.style.width = '20%';
 
       try {
-        await ensureOcr('question');
+        state.ocrMaskedCount = 0;
+        await ensureOcr('question', true);
         el.progressBar.style.width = '55%';
-        await ensureOcr('answer');
-        await ensureOcr('key');
+        await ensureOcr('answer', true);
+        await ensureOcr('key', true);
         el.progressBar.style.width = '80%';
 
         const maskBlocks = bs => bs.map(b => Object.assign({}, b, { lines: maskOcrNoiseLines(b.lines) }));   // 図・表のなぞり読みによるゴミ行は検査しない

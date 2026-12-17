@@ -931,6 +931,7 @@
 
     // ---- AIによる高精度チェック（Gemini。利用者自身のAPIキーを使う） ----
     const AI_MODEL = 'gemini-3.5-flash';
+    const AI_FALLBACK = 'gemini-3.6-flash';   // 3.5が混み合っている・見つからないときの予備
     const AI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
     const AI_KEY_STORAGE = 'tt_gemini_key';
     const AI_MAX_CHARS = 30000;
@@ -983,25 +984,47 @@
       if (status >= 500) return 'Google側が一時的に混み合っています。少し待ってお試しください。';
       return msg || ('HTTP ' + status);
     }
-    async function callGeminiText(key, system, userText, cfg) {
-      let res;
-      try {
-        res = await fetch(AI_BASE + '/models/' + AI_MODEL + ':generateContent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: system }] },
-            contents: [{ role: 'user', parts: [{ text: userText }] }],
-            generationConfig: cfg
-          })
-        });
-      } catch (e) { throw new Error('Geminiにつなげませんでした。ネットワークや拡張機能（広告ブロックなど）を確認してください。'); }
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(geminiError(res.status, data && data.error && data.error.message));
-      const parts = (data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
-      const t = parts.map(p => p.text || '').join('').trim();
-      if (!t) throw new Error('AIから結果が返ってきませんでした。もう一度お試しください。');
-      return t;
+    async function callGeminiText(key, system, userText, cfg, onRetry) {
+      const models = [AI_MODEL, AI_FALLBACK];
+      let lastErr = null;
+      for (const model of models) {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (attempt > 0) { if (onRetry) onRetry(attempt); await new Promise(r => setTimeout(r, attempt * 3000)); }
+          const ctl = new AbortController();
+          const timer = setTimeout(() => ctl.abort(), 90000);
+          let res, data = null;
+          try {
+            res = await fetch(AI_BASE + '/models/' + model + ':generateContent', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+              signal: ctl.signal,
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: system }] },
+                contents: [{ role: 'user', parts: [{ text: userText }] }],
+                generationConfig: cfg
+              })
+            });
+            data = await res.json().catch(() => null);
+          } catch (e) {
+            const slow = ctl.signal.aborted;
+            clearTimeout(timer);
+            lastErr = new Error(slow ? 'Geminiからの返事が遅いため止めました。時間をおいてもう一度お試しください。' : 'Geminiにつなげませんでした。ネットワークや拡張機能（広告ブロックなど）を確認してください。');
+            continue;
+          }
+          clearTimeout(timer);
+          if (res.ok) {
+            const parts = (data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+            const t = parts.map(p => p.text || '').join('').trim();
+            if (t) return t;
+            lastErr = new Error('AIから結果が返ってきませんでした。もう一度お試しください。');
+            continue;
+          }
+          lastErr = new Error(geminiError(res.status, data && data.error && data.error.message));
+          if (res.status === 404) break;                                   // このモデルは使えない：次のモデルへ
+          if (![429, 500, 502, 503, 504].includes(res.status)) throw lastErr;   // キー・内容の誤りは、やり直しても直らない
+        }
+      }
+      throw lastErr || new Error('Geminiに接続できませんでした。');
     }
     async function verifyKey() {
       const k = aiKey();
@@ -1009,7 +1032,7 @@
       if (/[^\x21-\x7E]/.test(k) || /\s/.test(k)) { setAiStatus('キーに空白や日本語など使えない文字が入っています。貼り付け直してください。', 'ng'); return false; }
       setAiStatus('確認しています...', null);
       try {
-        await callGeminiText(k, '短く答えてください。', '「OK」とだけ返答してください。', { maxOutputTokens: 256 });
+        await callGeminiText(k, '短く答えてください。', '「OK」とだけ返答してください。', { maxOutputTokens: 256 }, n => setAiStatus('Googleが混み合っています。再試行しています…（' + n + '回目）', null));
         writeSavedKey(k); aiEl.key.value = k;
         setAiStatus('有効なキーです（' + AI_MODEL + ' に接続できました）。保存しました。', 'ok');
         return true;
@@ -1049,7 +1072,7 @@
             required: ['level', 'detail'] } } },
           required: ['issues']
         }
-      });
+      }, n => { el.progressText.textContent = 'Googleが混み合っています。AIチェックを再試行しています…（' + n + '回目）'; });
       let obj;
       try { obj = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '')); }
       catch (e) { throw new Error('AIの返答を読み取れませんでした。もう一度お試しください。'); }
@@ -1981,7 +2004,8 @@
       } catch (e) { console.warn('罫線の除去に失敗', e); note = '罫線の除去に失敗（元の画像で読み取り）'; }
       // 罫線から、大問ごとの解答欄の数を数えられたとき（解答用紙など）
       let structure = '';
-      const tables = (parts.tables || []).filter(t => t.cells && t.cells.length);
+      let tables = (parts.tables || []).filter(t => t.cells && t.cells.length);
+      { const slots = t => t.cells.reduce((n, c) => n + Math.max(1, c.subs), 0); if (tables.filter(t => slots(t) >= 5).length >= 3) tables = tables.filter(t => slots(t) >= 3); }   // 解答欄が2個以下の小さな枠（切り取り欄など）は、大問の表とみなさない
       if (tables.length && tables.reduce((n, t) => n + t.cells.length, 0) >= 3) {
         const st = answerTablesToText(tables);
         structure = st.text;
@@ -4169,7 +4193,7 @@
     // ③ 文書内の「ゆれ」検出（問題用紙・解答用紙・模範解答の語を横断して比べる）
     const CONTRAST_SETS = ['一二三四五六七八九十百千万多何', '東西南北', '上下左右前後', '大中小', '男女', '春夏秋冬', '長正', '内外', '父母兄弟姉妹',
       '有無', '増減', '開閉', '強弱', '高低', '遠近', '新旧', '表裏', '昼夜', '陸海', '入出', '加減乗除', '鋭鈍', '正負', '奇偶', '縦横',
-      '甲乙丙丁', '昭平令', '金銀銅', '熱冷温寒', '軽重', '公私', '官民', '朝夕', '勝敗', '善悪', '因果', '自他', '単複', '日月火水木金土', '酸塩'];
+      '甲乙丙丁', '昭平令', '金銀銅', '熱冷温寒', '軽重', '公私', '官民', '朝夕', '勝敗', '善悪', '因果', '自他', '単複', '日月火水木金土', '酸塩', '衆参'];
     const sameContrast = (a, b) => CONTRAST_SETS.some(s => s.includes(a) && s.includes(b));
 
     function oneCharApart(a, b) {
@@ -4771,7 +4795,7 @@
               .filter(t => !(isOcrSheet && ((t.category === CAT.BRACKET && /角括弧|隅付き|かぎ括弧|二重かぎ/.test(t.detail)) || /英単語の間の空白が2つ以上|同じ文字が3回以上連続/.test(t.detail))))
               // 画像の読み取り結果は、括弧の欠け・旧字体への誤読・助詞の重複・語尾の欠け・文の長さの指摘が、読み間違い（図中の文字や空欄の枠の取りこぼし）で出やすいため出さない
               .filter(t => !(isOcrSheet && (t.category === CAT.BRACKET || t.category === CAT.OLD
-                  || /助詞が重複|「なさい」の語尾が欠け|が1つの文で重複|が短い間に3回以上|読点が[0-9]+個|読点が重複|句点が重複|読点と句点が連続|句点と読点が連続/.test(t.detail))))
+                  || /助詞が重複|「なさい」の語尾が欠け|が1つの文で重複|が短い間に3回以上|読点が[0-9]+個|読点が重複|句点が重複|読点と句点が連続|句点と読点が連続|文が助詞|一文が長すぎ/.test(t.detail))))
               .map(t => (isOcrSheet && t.category === CAT.BRACKET ? Object.assign({}, t, { level: 'warn' }) : t))
               .forEach(t => {
               const k0 = t.wrong ? `${t.category}|${t.wrong}` : null;
@@ -4867,6 +4891,7 @@
           });
         }
 
+        const gapKeys = new Set();
         if (el.chkNumbering.checked) {
           const sections = [...new Set([...qItems.map(i => i.section), ...aItems.map(i => i.section)])];
           // 大問をまたいで問1,問2,…と通し番号になっている問題用紙では、大問の先頭が前の大問の続きから始まるのを正しいとみなす
@@ -4904,7 +4929,7 @@
               mm.forEach((subs, num) => {
                 if (!subs.length) return;
                 const ms = [];
-                for (let k = 1; k <= Math.max(...subs); k++) if (!subs.includes(k)) ms.push(`(${k})`);
+                for (let k = 1; k <= Math.max(...subs); k++) if (!subs.includes(k)) { ms.push(`(${k})`); gapKeys.add(`${sec}-問${num}(${k})`); }
                 if (ms.length) issues.push({ level: lv, category: '設問番号の抜け・飛び', detail: `問題用紙の「${sec} 中問${num}」で、小問 ${ms.join('・')} が抜けています。${note}` });
               });
             });
@@ -4957,7 +4982,8 @@
               issues.push({
                 level: 'warn',
                 category: '図・表番号の参照確認',
-                detail: `問題文中に「${figName}」が1回だけ登場しています。図表本体やキャプションの記載漏れ、または番号の誤りがないか確認してください。`
+                detail: `問題文中に「${figName}」が1回だけ登場しています。図表本体やキャプションの記載漏れ、または番号の誤りがないか確認してください。`,
+                score: ocrInvolved ? 1 : 2
               });
             }
           });
@@ -5159,6 +5185,7 @@
           }
         }
 
+        if (gapKeys.size) for (let gi = issues.length - 1; gi >= 0; gi--) { const g = issues[gi]; if (g.category === '不要な解答欄' && [...gapKeys].some(k => g.detail.includes('「' + k + '」'))) issues.splice(gi, 1); }   // 問題用紙側の読み取り漏れと同じ原因のものは、1件にまとめる
         issues.forEach(it => { if (it.score == null) it.score = it.level === 'error' ? 3 : 2; });
         {
           const kept = issues.filter(it => { const k = issueKey(it); if (k && state.ignore.has(k)) { ignoredCount++; return false; } return true; });

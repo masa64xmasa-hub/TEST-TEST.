@@ -450,21 +450,21 @@
           <input type="radio" name="check-mode" value="ai" id="radio-ai" class="mt-1 accent-indigo-600" />
           <span class="text-sm">
             <span class="font-bold text-slate-700">AIによる高精度チェック（Gemini）</span>
-            <span id="ai-badge" class="ml-1 inline-block text-[11px] font-bold text-amber-800 bg-amber-100 rounded px-1.5 py-0.5">自分のAPIキーを使用</span>
+            <span id="ai-badge" class="ml-1 inline-block text-[11px] font-bold text-amber-800 bg-amber-100 rounded px-1.5 py-0.5">アクセスコードが必要</span>
             <span class="block text-xs text-slate-600 mt-1">文脈にあわせた誤字の指摘や、問題文・選択肢・解答の食い違いの確認を、AIが行います。</span>
-            <span class="block text-xs text-slate-600 mt-1">選んだときだけ、チェックする文章と、取り込んだ画像・PDFのページ（文字の読み取りもOCRではなくAIが行います）をGoogle（Gemini API）へ送ります。送信前に確認画面を出します。</span>
+            <span class="block text-xs text-slate-600 mt-1">選んだときだけ、チェックする文章と、取り込んだ画像・PDFのページ（文字の読み取りもOCRではなくAIが行います）を、中継サーバー経由でGoogle（Gemini API）へ送ります。送信前に確認画面を出します。</span>
             <a id="link-ai-interest" href="#" target="_blank" rel="noopener" class="hidden inline-block mt-1.5 text-xs font-bold text-indigo-700 underline">ご意見・ご要望はこちら</a>
           </span>
         </label>
       </div>
       <div id="ai-panel" class="hidden rounded-xl border border-indigo-200 bg-indigo-50/40 px-4 py-3 space-y-2">
-        <label for="ai-key" class="block text-xs font-bold text-slate-700">Gemini APIキー（<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="underline text-indigo-700">Google AI Studio</a>で取得）</label>
+        <label for="ai-key" class="block text-xs font-bold text-slate-700">アクセスコード（運営者から案内されたもの）</label>
         <div class="flex gap-2">
-          <input id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="APIキーを貼り付け" class="flex-1 min-w-0 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+          <input id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="アクセスコードを入力" class="flex-1 min-w-0 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400" />
           <button id="ai-key-save" type="button" class="shrink-0 px-3 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg">確認して保存</button>
         </div>
         <p id="ai-status" class="text-xs text-slate-600"></p>
-        <p class="text-[11px] text-slate-500">キーはこのブラウザ内（localStorage）にだけ保存します。共用のパソコンでは、使い終わったら欄を空にして「確認して保存」を押すと削除できます。</p>
+        <p class="text-[11px] text-slate-500">アクセスコードは、このブラウザ内（localStorage）にだけ保存します。共用のパソコンでは、使い終わったら欄を空にして「確認して保存」を押すと削除できます。</p>
       </div>
     </section>
 
@@ -474,7 +474,7 @@
         <h3 class="text-base font-bold text-slate-900">AIチェックのため、文章を外部へ送信します</h3>
         <ul class="list-disc pl-5 text-sm text-slate-700 space-y-1.5">
           <li>送る内容：問題用紙・解答用紙・模範解答の<strong>文章</strong>に加え、取り込んだ<strong>画像・PDFのページ画像</strong>です（AIが文字を読み取るため）。PDFに文字が入っているページは、その文字だけを使います。</li>
-          <li>送り先：ブラウザからGoogle（Gemini API）へ直接送られます。当サイトのサーバーには送信・保存しません。無料枠では、送った内容がGoogleのサービス改善に使われる場合があります。</li>
+          <li>送り先：当サイトの中継サーバー（Cloudflare）を経由して、Google（Gemini API）へ送られます。中継サーバーは内容を保存しない作りです。処理は運営者のGoogleアカウントで行われ、無料枠では、送った内容がGoogleのサービス改善に使われる場合があります。</li>
           <li>生徒の氏名などの個人情報が含まれていないか、所属先のルールで外部のAIに送ってよい内容かを確認してください。</li>
         </ul>
         <div class="flex justify-end gap-2 pt-2">
@@ -932,7 +932,7 @@
     // ---- AIによる高精度チェック（Gemini。利用者自身のAPIキーを使う） ----
     const AI_MODEL = 'gemini-3.5-flash';
     const AI_FALLBACK = 'gemini-3.6-flash';   // 3.5が混み合っている・見つからないときの予備
-    const AI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+    const AI_BASE = 'https://testtest-relay.claudeyouakaunto.workers.dev';   // Cloudflare Workers の中継サーバー（Geminiのキーはここに保管）
     const AI_KEY_STORAGE = 'tt_gemini_key';
     const AI_MAX_CHARS = 30000;
     const aiEl = {
@@ -975,10 +975,10 @@
     }
     function geminiError(status, msg) {
       msg = msg || '';
-      if (status === 400 && /API key not valid|API_KEY_INVALID|key not valid/i.test(msg)) return 'APIキーが正しくありません。貼り付け直してください。';
+      if (status === 400 && /API key not valid|API_KEY_INVALID|key not valid/i.test(msg)) return '中継サーバーに設定されたGemini APIキーが正しくありません（運営者の設定を確認してください）。';
       if (status === 400) return 'リクエストが受け付けられませんでした（' + (msg || 400) + '）';
-      if (status === 401) return 'APIキーが認証されませんでした。キーを確認してください。';
-      if (status === 403) return 'このキーでは使えません（権限・利用サイトの制限・地域の制限を確認してください）。';
+      if (status === 401) return msg || 'アクセスコードが正しくありません。';
+      if (status === 403) return msg || '許可されていないサイトからのアクセスです。';
       if (status === 404) return 'モデルが見つかりません（' + AI_MODEL + '）';
       if (status === 429) return '利用上限に達しました。しばらく待ってからお試しください。';
       if (status >= 500) return 'Google側が一時的に混み合っています。少し待ってお試しください。';
@@ -996,7 +996,7 @@
           try {
             res = await fetch(AI_BASE + '/models/' + model + ':generateContent', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+              headers: { 'Content-Type': 'application/json', 'X-Access-Code': key },
               signal: ctl.signal,
               body: JSON.stringify({
                 systemInstruction: { parts: [{ text: system }] },
@@ -1008,7 +1008,7 @@
           } catch (e) {
             const slow = ctl.signal.aborted;
             clearTimeout(timer);
-            lastErr = new Error(slow ? 'Geminiからの返事が遅いため止めました。時間をおいてもう一度お試しください。' : 'Geminiにつなげませんでした。ネットワークや拡張機能（広告ブロックなど）を確認してください。');
+            lastErr = new Error(slow ? 'Geminiからの返事が遅いため止めました。時間をおいてもう一度お試しください。' : '中継サーバーにつなげませんでした。ネットワークや拡張機能（広告ブロックなど）を確認してください。運営者の方は、中継サーバーの ALLOWED_ORIGIN（許可するサイト）の設定も確認してください。');
             continue;
           }
           clearTimeout(timer);
@@ -1028,13 +1028,13 @@
     }
     async function verifyKey() {
       const k = aiKey();
-      if (!k) { writeSavedKey(''); setAiStatus('保存していたキーを削除しました。', 'ok'); return false; }
-      if (/[^\x21-\x7E]/.test(k) || /\s/.test(k)) { setAiStatus('キーに空白や日本語など使えない文字が入っています。貼り付け直してください。', 'ng'); return false; }
+      if (!k) { writeSavedKey(''); setAiStatus('保存していたアクセスコードを削除しました。', 'ok'); return false; }
+      if (/[^\x21-\x7E]/.test(k) || /\s/.test(k)) { setAiStatus('アクセスコードに空白や日本語など使えない文字が入っています。入力し直してください。', 'ng'); return false; }
       setAiStatus('確認しています...', null);
       try {
         await callGeminiText(k, '短く答えてください。', '「OK」とだけ返答してください。', { maxOutputTokens: 256 }, n => setAiStatus('Googleが混み合っています。再試行しています…（' + n + '回目）', null));
         writeSavedKey(k); aiEl.key.value = k;
-        setAiStatus('有効なキーです（' + AI_MODEL + ' に接続できました）。保存しました。', 'ok');
+        setAiStatus('有効なアクセスコードです（' + AI_MODEL + ' に接続できました）。保存しました。', 'ok');
         return true;
       } catch (e) { setAiStatus(e.message || '確認できませんでした。', 'ng'); return false; }
     }
@@ -4757,7 +4757,7 @@
       }
 
       if (isAiMode()) {
-        if (!aiKey()) { showToast('Gemini APIキーを入力して「確認して保存」を押してください'); return; }
+        if (!aiKey()) { showToast('アクセスコードを入力して「確認して保存」を押してください'); return; }
         if (!(await confirmAiSend())) return;
       }
 

@@ -1,73 +1,98 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>プライバシーポリシー | TEST-TEST.</title>
-  <meta name="robots" content="index,follow" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
-  <style>body{font-family:'Noto Sans JP',sans-serif;background:#f8fafc}</style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>プライバシーポリシー | TEST-TEST.</title>
+<meta name="description" content="TEST-TEST. のプライバシーポリシー。入力内容の取り扱いと、AIによる高精度チェックでの送信先について説明します。" />
+<style>
+  body{margin:0;background:#f8fafc;color:#1e293b;font-family:'Noto Sans JP',-apple-system,BlinkMacSystemFont,'Hiragino Sans',Meiryo,sans-serif;line-height:1.9}
+  main{max-width:780px;margin:0 auto;padding:24px 18px 56px}
+  h1{font-size:24px;margin:8px 0 4px}
+  h2{font-size:17px;margin:32px 0 6px;padding-left:10px;border-left:4px solid #4f46e5}
+  p,li{font-size:15px}
+  ul,ol{padding-left:22px}
+  .meta{color:#64748b;font-size:13px}
+  .box{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;margin:12px 0}
+  a{color:#4338ca}
+  table{border-collapse:collapse;width:100%;background:#fff;font-size:14px}
+  th,td{border:1px solid #e2e8f0;padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#f1f5f9}
+  footer{margin-top:40px;font-size:13px;color:#64748b}
+</style>
 </head>
-<body class="text-slate-800">
-  <main class="max-w-3xl mx-auto px-4 py-10 space-y-8 leading-relaxed">
-    <header class="space-y-2">
-      <a href="./" class="text-sm text-indigo-600 underline">← TEST-TEST. に戻る</a>
-      <h1 class="text-2xl font-bold">プライバシーポリシー</h1>
-      <p class="text-sm text-slate-500">最終更新日：2026年11月23日</p>
-    </header>
+<body>
+<main>
+<p><a href="index.html">&larr; TEST-TEST. のトップへ戻る</a></p>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">1. 運営者</h2>
-      <p>本サイト「TEST-TEST.」（以下「当サイト」）の運営者は、白石雅人です。お問い合わせはmasa64xmasa@gmail.comまでお願いします。</p>
-    </section>
+<h1>プライバシーポリシー</h1>
+<p class="meta">最終更新日：2026年12月17日</p>
+<p>TEST-TEST.（以下「本サービス」）は、テスト問題・解答用紙の校正と整合性チェックを行う無料のWebツールです。本サービスの運営者（以下「運営者」）は、利用者の情報の取り扱いについて、次のとおり定めます。</p>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">2. 入力された文章・画像の取り扱い</h2>
-      <p>通常のローカル処理では、入力された問題文、解答用紙、正答のテキストおよび画像はブラウザ内で処理され、運営者や外部のOCR事業者には送信されません。</p>
-      <p>画像OCRで「Google Cloud Vision」を選び、送信確認に同意した場合に限り、文字を読み取るための画像が当サイトのWorkerを経由してGoogle Cloud Visionへ送信されます。Workerは画像を保存せず、Googleから返されたOCR結果をブラウザへ返します。Google側での情報の取扱いは、Google Cloudの利用条件・データ取扱条件に従います。月間利用上限を設けていますが、同じGoogle Cloudプロジェクトの他の利用状況や設定によっては課金が発生する場合があります。</p>
-      <p>PDFの読み込みには PDF.js を使用しており、PDFの各ページはブラウザ内で画像・文字情報に変換されます。ローカルOCRには Tesseract.js を使用しています。読み取りに必要な言語データはインターネット上の配信サーバーからダウンロードされますが、お客様の画像そのものは送信されません。</p>
-    </section>
+<div class="box"><p><strong>要点</strong></p>
+<ul>
+<li>「ローカル処理（標準）」では、入力した文章・画像・PDFは、お使いのブラウザの中だけで処理され、運営者や外部のサーバーには送信・保存されません。</li>
+<li>「AIによる高精度チェック」を選んだときだけ、確認画面で同意したあとに、文章と、取り込んだ画像・PDFのページが、中継サーバー（Cloudflare）を経由して、Google（Gemini API）へ送られます。</li>
+<li>生徒の氏名・成績などの個人情報は、入力しないでください。</li>
+</ul></div>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">3. ブラウザへの保存</h2>
-      <p>利便性のため、入力したテキスト、検査オプションの設定、採点ソフト用CSVの出力設定（列の構成・貼り付けた見出し行など）、ユーザー辞書の内容を、お使いのブラウザのローカルストレージに保存します（画像は保存しません）。これらの情報は当サイトの運営者には送信されません。「すべてクリア」ボタン、またはブラウザのサイトデータ削除により消去できます。</p>
-    </section>
+<h2>1. 運営者とお問い合わせ</h2>
+<p>運営者へのご連絡は、<a href="https://forms.gle/XR36nJP22q7D1xr9A" target="_blank" rel="noopener">ご意見・不具合の報告フォーム</a>からお願いします。</p>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">4. 広告について</h2>
-      <p>現在、当サイトでは広告を掲載していません。今後、広告を掲載する場合は、利用する広告サービスの内容とあわせて、本ポリシーを更新します。</p>
-    </section>
+<h2>2. 運営者が取得する情報</h2>
+<p>ローカル処理（標準）では、運営者は、利用者が入力した文章・画像・PDFや、チェックの結果を、取得しません。本サービスは、これらを運営者のサーバーへ送る仕組みを持っていません。</p>
+<p>ご意見・不具合の報告フォームやアンケート（Googleフォームを利用）に利用者が記入した内容は、運営者が受け取ります。個人情報や、未公開のテスト問題の内容は、記入しないでください。</p>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">5. アクセス解析について</h2>
-      <p>当サイトでは、利用状況を把握するためにアクセス解析ツール（Google アナリティクスなど）を導入する場合があります。これらのツールは Cookie を使用してトラフィックデータを収集しますが、個人を特定する情報は含まれません。導入した場合は、本項目を更新します。</p>
-    </section>
+<h2>3. お使いのブラウザに保存される情報</h2>
+<p>本サービスは、利用の便宜のため、次の情報をお使いのブラウザの中（localStorage・sessionStorage）に保存します。運営者には送信されません。</p>
+<ul>
+<li>入力した文章・読み取り結果・チェックの設定（自動保存）</li>
+<li>ユーザー辞書、「今後表示しない」にした指摘</li>
+<li>CSV書き出しの設定、読み取り方法などの設定</li>
+<li>AIによる高精度チェックのアクセスコード</li>
+</ul>
+<p>共用のパソコンやタブレットでは、使い終わったら、「すべてクリア」を押すか、ブラウザの保存データを消去してください。アクセスコードは、入力欄を空にして「確認して保存」を押すと削除できます。</p>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">6. 外部サービスの利用</h2>
-      <p>当サイトは、表示や機能のために、Google Fonts、Tailwind CSS、jsDelivr（Tesseract.js の配信）、cdnjs（PDF.js の配信）などの外部サービスを利用しています。これらのサービスは、ページの閲覧時に IP アドレスなどの通信情報を取得する場合があります。</p>
-    </section>
+<h2>4. AIによる高精度チェック（任意）</h2>
+<p>この機能は、利用者が選び、送信前の確認画面で同意したときだけ働きます。選ばなければ、何も送信されません。</p>
+<table>
+<tr><th>送信される内容</th><td>問題用紙・解答用紙・模範解答の文章、および、取り込んだ画像・PDFのページの画像（AIが文字を読み取るため）。文字が埋め込まれたPDFのページは、その文字だけを使います。</td></tr>
+<tr><th>送信の経路</th><td>お使いのブラウザ → 当サービスの中継サーバー（Cloudflare Workers） → Google（Gemini API）</td></tr>
+<tr><th>中継サーバーでの扱い</th><td>送られた内容を保存しない作りです。内容の記録（ログ出力）は行いません。ただし、Cloudflareは、通信を処理する過程で、アクセス日時・IPアドレス・通信量などの通信情報を取り扱います。</td></tr>
+<tr><th>Googleでの扱い</th><td>処理は、運営者のGoogleアカウントのAPIで行われます。無料枠では、送った内容が、Googleのサービス改善（モデルの学習など）に使われる場合があります。取り扱いの詳細は、Googleの規約（Gemini API 追加利用規約など）で定められており、変更されることがあります。</td></tr>
+<tr><th>運営者が見られるもの</th><td>運営者のGoogleアカウントの管理画面では、利用回数などの利用状況を確認できます。運営者は、送られた問題の内容を、収集・閲覧することを目的としていません。</td></tr>
+</table>
+<p>未公開のテスト問題や、生徒の個人情報が含まれる内容は、所属先（学校・塾など）のルールで、外部のAIサービスへ送ってよいかを確認してから使ってください。</p>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">6-2. アンケート・ご意見フォーム</h2>
-      <p>機能改善のため、外部のフォームサービス（Google フォームなど）によるアンケートやご意見の受付を行う場合があります。フォームに入力された内容（メールアドレスを含む）は、そのサービスを通じて運営者が受け取り、サービスの改善と先行のご案内にのみ使用します。問題文や画像などツールに入力した内容がフォームに送られることはありません。</p>
-    </section>
+<h2>5. 外部から取得する部品</h2>
+<p>本サービスは、画面の表示や機能のために、次の配信元から、文字のデザイン（フォント）やプログラムの部品を取得します。取得の際、お使いの端末のIPアドレスなどの通信情報が、配信元に伝わります。</p>
+<ul>
+<li>Google Fonts（fonts.googleapis.com / fonts.gstatic.com）：文字のデザイン</li>
+<li>Tailwind CSS（cdn.tailwindcss.com）：画面のデザイン</li>
+<li>jsDelivr（cdn.jsdelivr.net）：文字認識（Tesseract.js）・日本語の文法解析用の辞書</li>
+<li>cdnjs（cdnjs.cloudflare.com）：PDF・Word・Excelの読み込み用の部品</li>
+</ul>
+<p>入力した内容が、これらの配信元へ送られることはありません。</p>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">7. 免責事項</h2>
-      <p>当サイトの校正結果は自動判定によるもので、正確性・完全性を保証するものではありません。実際のテストで使用する前に、必ずご自身で最終確認をお願いします。当サイトの利用によって生じた損害について、運営者は責任を負いません。</p>
-    </section>
+<h2>6. アクセス解析</h2>
+<p>本サービスは、現在、アクセス解析のツール（Google アナリティクスなど）を使っていません。導入する場合は、このポリシーを改定して、お知らせします。</p>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">8. 改定</h2>
-      <p>本ポリシーの内容は、必要に応じて予告なく変更することがあります。変更後のポリシーは、このページに掲載した時点から効力を生じます。</p>
-    </section>
+<h2>7. 第三者への提供</h2>
+<p>運営者は、法令に基づく場合を除き、取得した情報を第三者に提供しません。上記4・5の、本サービスの機能のために必要な外部サービス（Cloudflare、Google など）への送信は、利用者が機能を選んだ場合、または、画面の表示のために必要な範囲で行われます。</p>
 
-    <footer class="pt-6 border-t border-slate-200 text-sm text-slate-500 space-x-4">
-      <a href="terms.html" class="underline">利用規約</a>
-      <a href="./" class="underline">TEST-TEST. トップ</a>
-    </footer>
-  </main>
+<h2>8. 生徒などの個人情報について</h2>
+<p>本サービスに、生徒の氏名・成績・住所などの個人情報を入力しないでください。誤って写り込んだ場合は、送信前に消してから使ってください。</p>
+
+<h2>9. 著作物について</h2>
+<p>過去問などの著作物を入力するときは、著作権法や、各学校・各塾のルールの範囲で使ってください。</p>
+
+<h2>10. ポリシーの改定</h2>
+<p>このポリシーは、必要に応じて改定することがあります。改定後の内容は、このページに掲載した時点から、効力を持ちます。</p>
+
+<footer>
+<p><a href="privacy.html">プライバシーポリシー</a> ／ <a href="terms.html">利用規約</a> ／ <a href="https://forms.gle/XR36nJP22q7D1xr9A" target="_blank" rel="noopener">ご意見・不具合の報告・お問い合わせ</a></p>
+<p>&copy; 2026 TEST-TEST. All rights reserved.</p>
+</footer>
+</main>
 </body>
 </html>

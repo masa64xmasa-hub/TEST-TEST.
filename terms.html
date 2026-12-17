@@ -1,71 +1,97 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>利用規約 | TEST-TEST.</title>
-  <meta name="robots" content="index,follow" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
-  <style>body{font-family:'Noto Sans JP',sans-serif;background:#f8fafc}</style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>利用規約 | TEST-TEST.</title>
+<meta name="description" content="TEST-TEST. の利用規約。" />
+<style>
+  body{margin:0;background:#f8fafc;color:#1e293b;font-family:'Noto Sans JP',-apple-system,BlinkMacSystemFont,'Hiragino Sans',Meiryo,sans-serif;line-height:1.9}
+  main{max-width:780px;margin:0 auto;padding:24px 18px 56px}
+  h1{font-size:24px;margin:8px 0 4px}
+  h2{font-size:17px;margin:32px 0 6px;padding-left:10px;border-left:4px solid #4f46e5}
+  p,li{font-size:15px}
+  ul,ol{padding-left:22px}
+  .meta{color:#64748b;font-size:13px}
+  .box{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;margin:12px 0}
+  a{color:#4338ca}
+  table{border-collapse:collapse;width:100%;background:#fff;font-size:14px}
+  th,td{border:1px solid #e2e8f0;padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#f1f5f9}
+  footer{margin-top:40px;font-size:13px;color:#64748b}
+</style>
 </head>
-<body class="text-slate-800">
-  <main class="max-w-3xl mx-auto px-4 py-10 space-y-8 leading-relaxed">
-    <header class="space-y-2">
-      <a href="./" class="text-sm text-indigo-600 underline">← TEST-TEST. に戻る</a>
-      <h1 class="text-2xl font-bold">利用規約</h1>
-      <p class="text-sm text-slate-500">最終更新日：2026年11月14日</p>
-    </header>
+<body>
+<main>
+<p><a href="index.html">&larr; TEST-TEST. のトップへ戻る</a></p>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">1. 適用</h2>
-      <p>本規約は、テスト問題・解答用紙の校正チェッカー「TEST-TEST.」（以下「当サイト」）の利用条件を定めるものです。当サイトを利用された場合、本規約に同意したものとみなします。</p>
-    </section>
+<h1>利用規約</h1>
+<p class="meta">最終更新日：2026年12月17日</p>
+<p>この利用規約（以下「本規約」）は、TEST-TEST.（以下「本サービス」）の利用条件を定めるものです。本サービスを利用した時点で、本規約に同意したものとみなします。</p>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">2. サービスの内容</h2>
-      <p>当サイトは、入力されたテキストや画像から、誤字脱字、設問番号、選択肢、配点などの不整合を自動で検出する無料のツールです。</p>
-    </section>
+<h2>第1条（本サービスの内容）</h2>
+<p>本サービスは、テスト問題・解答用紙・模範解答の校正、整合性のチェック、解答用紙や配点CSVの作成を手伝う、無料のWebツールです。運営者は、先生や塾講師などの業務の効率化を目的として、これを提供します。</p>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">3. 校正結果について</h2>
-      <p>校正結果は自動判定によるもので、すべての誤りを検出することや、指摘が常に正しいことを保証しません。画像の文字読み取り（OCR）は誤読を含む場合があります。実際に使用する問題・解答用紙は、利用者の責任で最終確認を行ってください。</p>
-    </section>
+<h2>第2条（自動チェック・AIの結果について）</h2>
+<ol>
+<li>本サービスの結果（指摘、修正案、AIによる文字の読み取り、解答欄の生成、配点・正答のCSVなど）は、自動で作られたものであり、誤りや見落としを含むことがあります。</li>
+<li>利用者は、結果を、授業・試験などに使う前に、必ず自分の目で確認してください。結果を使ったことで生じた結果については、利用者が責任を負います。</li>
+</ol>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">4. 入力内容の権利</h2>
-      <p>入力された文章・画像の著作権その他の権利は、利用者または正当な権利者に帰属します。第三者の権利を侵害する内容を入力しないでください。通常はブラウザ内で処理しますが、Google Cloud Visionによる外部OCRを選び送信に同意した場合は、画像がGoogleへ送信されます（詳細はプライバシーポリシーをご覧ください）。</p>
-    </section>
+<h2>第3条（利用者の責任）</h2>
+<ol>
+<li>利用者は、入力する内容について、必要な権利を持ち、著作権法や所属先（学校・塾など）のルールに従って、本サービスを使うものとします。</li>
+<li>生徒の氏名・成績などの個人情報を、入力してはいけません。</li>
+<li>「AIによる高精度チェック」を使うと、入力した文章や画像が、中継サーバー経由でGoogle（Gemini API）へ送られます。利用者は、その旨を理解し、送ってよい内容かを確認したうえで、確認画面で同意して使うものとします。詳しくは、<a href="privacy.html">プライバシーポリシー</a>をご覧ください。</li>
+</ol>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">5. 禁止事項</h2>
-      <ul class="list-disc pl-6 space-y-1">
-        <li>法令または公序良俗に反する行為</li>
-        <li>当サイトの運営を妨害する行為、過度な負荷をかける行為</li>
-        <li>当サイトのプログラムの不正な改変・再配布（ただし、法令で認められる範囲を除く）</li>
-        <li>その他、運営者が不適切と判断する行為</li>
-      </ul>
-    </section>
+<h2>第4条（アクセスコード）</h2>
+<ol>
+<li>「AIによる高精度チェック」には、運営者が案内する「アクセスコード」が必要です。</li>
+<li>アクセスコードは、案内を受けた利用者のみが使うものとし、第三者への開示・譲渡・再配布をしてはいけません。</li>
+<li>運営者は、アクセスコードを、予告なく変更・無効にすることがあります。</li>
+</ol>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">6. 免責事項</h2>
-      <p>当サイトの利用によって生じた損害（テストの誤り、データの消失、機会損失などを含みます）について、運営者は一切の責任を負いません。また、当サイトは予告なく内容の変更、中断、終了をすることがあります。</p>
-    </section>
+<h2>第5条（禁止事項）</h2>
+<p>利用者は、次の行為をしてはいけません。</p>
+<ul>
+<li>法令または公序良俗に反する行為</li>
+<li>他人の著作権・プライバシーなどの権利を侵害する行為</li>
+<li>本サービスや中継サーバーへの、不正なアクセス、過度な負荷をかける行為、自動化されたプログラムによる大量の呼び出し</li>
+<li>中継サーバーやアクセスコードを、本サービスの利用以外の目的に使う行為</li>
+<li>本サービスの運営を妨げる行為</li>
+<li>その他、運営者が不適切と判断する行為</li>
+</ul>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">7. 規約の変更</h2>
-      <p>運営者は、必要に応じて本規約を変更することがあります。変更後の規約は、このページに掲載した時点から効力を生じます。</p>
-    </section>
+<h2>第6条（提供の変更・停止）</h2>
+<ol>
+<li>運営者は、利用者への予告なく、本サービスの内容を変更し、または提供を中断・終了することがあります。</li>
+<li>特に、「AIによる高精度チェック」は、外部サービス（Google、Cloudflareなど）の混雑、利用上限、仕様変更、費用などの事情により、一時的または恒久的に、使えなくなることがあります。</li>
+</ol>
 
-    <section class="space-y-2">
-      <h2 class="text-lg font-bold">8. お問い合わせ</h2>
-      <p>運営者：白石雅人／連絡先：masa64xmasa@gmail.com</p>
-    </section>
+<h2>第7条（免責）</h2>
+<ol>
+<li>運営者は、本サービスの結果の正確性・完全性・有用性を、保証しません。</li>
+<li>運営者は、本サービスの利用または利用不能によって利用者に生じた損害について、運営者に故意または重大な過失がある場合を除き、責任を負いません。</li>
+<li>運営者は、外部サービス（Google、Cloudflare、各配信元など）の障害・仕様変更によって生じた損害について、責任を負いません。</li>
+</ol>
 
-    <footer class="pt-6 border-t border-slate-200 text-sm text-slate-500 space-x-4">
-      <a href="privacy.html" class="underline">プライバシーポリシー</a>
-      <a href="./" class="underline">TEST-TEST. トップ</a>
-    </footer>
-  </main>
+<h2>第8条（知的財産権）</h2>
+<p>本サービスのプログラム・デザイン・文章などに関する権利は、運営者または正当な権利者に帰属します。利用者が入力した内容に関する権利は、利用者または正当な権利者に帰属し、運営者は、これを取得しません。</p>
+
+<h2>第9条（規約の変更）</h2>
+<p>運営者は、必要に応じて、本規約を変更することがあります。変更後の規約は、このページに掲載した時点から、効力を持ちます。変更後も本サービスを使った場合は、変更に同意したものとみなします。</p>
+
+<h2>第10条（準拠法・管轄）</h2>
+<p>本規約は、日本法に基づいて解釈されます。本サービスに関する紛争は、日本の裁判所を、管轄裁判所とします。</p>
+
+<h2>お問い合わせ</h2>
+<p><a href="https://forms.gle/XR36nJP22q7D1xr9A" target="_blank" rel="noopener">ご意見・不具合の報告フォーム</a>からご連絡ください。</p>
+
+<footer>
+<p><a href="privacy.html">プライバシーポリシー</a> ／ <a href="terms.html">利用規約</a> ／ <a href="https://forms.gle/XR36nJP22q7D1xr9A" target="_blank" rel="noopener">ご意見・不具合の報告・お問い合わせ</a></p>
+<p>&copy; 2026 TEST-TEST. All rights reserved.</p>
+</footer>
+</main>
 </body>
 </html>

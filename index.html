@@ -522,6 +522,7 @@
     <div id="progress-box" class="no-print hidden bg-indigo-50 border border-indigo-200 rounded-xl p-5 text-center space-y-2.5">
       <p id="progress-text" class="text-sm font-bold text-indigo-800">解析を実行中です...</p>
       <p class="text-xs text-indigo-600">画像を読み取る場合、初回は日本語OCRデータの読み込みに数十秒かかることがあります。</p>
+      <p class="text-xs text-rose-600 font-bold">処理が終わるまで、この画面を開いたままにしてください（別のアプリに切り替えたり、画面を閉じたりすると、止まります）。</p>
       <p id="progress-survey" class="hidden text-xs text-indigo-700 pt-1">待ち時間のあいだに、よろしければ<a data-survey href="#" target="_blank" rel="noopener" class="font-bold underline">1分のアンケート</a>にご協力ください。<button id="progress-survey-off" type="button" class="ml-2 text-indigo-400 hover:text-indigo-700 underline">今回は表示しない</button></p>
       <div class="w-full max-w-md mx-auto bg-indigo-200 rounded-full h-2.5 overflow-hidden">
         <div id="progress-bar" class="bg-indigo-600 h-2.5 rounded-full transition-all duration-300" style="width: 30%"></div>
@@ -2483,6 +2484,30 @@
       saveStateDebounced();
     }
 
+    // 画面をスリープさせない（処理中だけ）。別のアプリに切り替えると、iPadが処理を止めるため、戻ったときに案内を出す
+    let wakeLock = null, wakeWanted = 0, hiddenWhileBusy = false;
+    async function acquireWake() {
+      try {
+        if ('wakeLock' in navigator && !wakeLock) {
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeLock.addEventListener('release', () => { wakeLock = null; });
+        }
+      } catch (e) { /* 使えない端末でも、処理は続ける */ }
+    }
+    async function holdScreen() { wakeWanted++; await acquireWake(); }
+    function releaseScreen() {
+      wakeWanted = Math.max(0, wakeWanted - 1);
+      if (!wakeWanted && wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    }
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'hidden') { if (wakeWanted > 0) hiddenWhileBusy = true; return; }
+      if (wakeWanted > 0 && !wakeLock) await acquireWake();
+      if (hiddenWhileBusy) {
+        hiddenWhileBusy = false;
+        showToast('画面を離れていたため、処理が止まった可能性があります。止まっているときは、もう一度実行してください（読み取り済みのページは、続きから読み取ります）');
+      }
+    });
+
     async function ensureOcr(target, force = false) {
       const list = TGT[target].list();
       const ta = TGT[target].ta();
@@ -2494,34 +2519,38 @@
       if (force) todo.forEach(img => removeOcrBlock(target, img.id));
       el.progressBox.classList.remove('hidden');
       const useAi = isAiMode() && !!aiKey();
-      const pre = useAi ? todo.map(img => { if (img.preText) return null; const pr = ocrRecognize(img.dataUrl, { table: target === 'answer', ai: true }); pr.catch(() => {}); return pr; }) : null;
-      const parts = [];
-      for (let i = 0; i < todo.length; i++) {
-        let text, structure = '';
-        if (todo[i].preText) {
-          text = todo[i].preText; // PDFの文字情報をそのまま使う（OCR不要）
-        } else {
-          el.progressText.textContent = `${label}の画像（${i + 1}/${todo.length}枚目）から${useAi ? 'AIで' : ''}文字を読み取り中...`;
-          const res = pre ? await pre[i] : await ocrRecognize(todo[i].dataUrl, { table: target === 'answer' });
-          text = (res.data.text || '').split(/\r?\n/).filter(l => l.trim()).join('\n');
-          structure = res.data.structure || '';
-          text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-02f）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
+      let done = 0;
+      try {
+        for (let i = 0; i < todo.length; i++) {
+          let text, structure = '';
+          if (todo[i].preText) {
+            text = todo[i].preText; // PDFの文字情報をそのまま使う（OCR不要）
+          } else {
+            el.progressText.textContent = `${label}の画像（${i + 1}/${todo.length}枚目）から${useAi ? 'AIで' : ''}文字を読み取り中...`;
+            const res = await ocrRecognize(todo[i].dataUrl, useAi ? { table: target === 'answer', ai: true } : { table: target === 'answer' });
+            text = (res.data.text || '').split(/\r?\n/).filter(l => l.trim()).join('\n');
+            structure = res.data.structure || '';
+            text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-02f）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
+          }
+          let part;
+          if (structure) {
+            // 罫線から数えた解答欄の構造を本体にし、文字の読み取り結果は「参考」として別の枠に置く（検査には使わない）
+            part = `▼画像${todo[i].id}: ${todo[i].name}\n${text.split('\n')[0]}\n${structure}\n▼画像${todo[i].id}: ${todo[i].name}${REF_BLOCK_SUFFIX}\n${text.split('\n').slice(1).join('\n')}`;
+          } else part = `▼画像${todo[i].id}: ${todo[i].name}\n${text}`;
+          // 1枚読み取れるごとに、入力欄へ書き込んで、すぐ保存する（途中で止まっても、ここまでの結果は残る）
+          const base = ta.value.replace(/\s+$/, '');
+          ta.value = (base ? base + '\n' : '') + part;
+          done++;
+          if (hk) { state.marks[hk] = []; refreshHighlight(hk); }
+          saveState();
         }
-        if (structure) {
-          // 罫線から数えた解答欄の構造を本体にし、文字の読み取り結果は「参考」として別の枠に置く（検査には使わない）
-          parts.push(`▼画像${todo[i].id}: ${todo[i].name}\n${text.split('\n')[0]}\n${structure}`);
-          parts.push(`▼画像${todo[i].id}: ${todo[i].name}${REF_BLOCK_SUFFIX}\n${text.split('\n').slice(1).join('\n')}`);
-        } else parts.push(`▼画像${todo[i].id}: ${todo[i].name}\n${text}`);
+      } catch (e) {
+        if (done > 0) e.message += '（' + done + '/' + todo.length + '枚は保存しました。もう一度実行すると、続きから読み取ります）';
+        throw e;
       }
       if (state.ocrNote) { showToast(state.ocrNote + '（版 2026-12-02f）'); state.ocrNote = ''; }
-      const base = ta.value.replace(/\s+$/, '');
-      ta.value = (base ? base + '\n' : '') + parts.join('\n');
       const details = ta.closest('details');
       if (details) details.open = true;
-      if (hk) {
-        state.marks[hk] = [];
-        refreshHighlight(hk);
-      }
       saveStateDebounced();
     }
 
@@ -2537,7 +2566,8 @@
         if (isAiMode() && aiKey() && !(await aiPreflight(estimateForTarget(target)))) { btn.disabled = false; return; }
         btn.disabled = true;
         try {
-          await ensureOcr(target, true);
+          await holdScreen();
+          try { await ensureOcr(target, true); } finally { releaseScreen(); }
           showToast('画像の読み取りが完了しました。内容を確認してください');
         } catch (err) {
           console.error(err);
@@ -4829,7 +4859,8 @@
     async function runCheck() {   // 実行中は、ボタンを無効にして、連打による二重実行（チケットの二重消費）を防ぐ
       if (checkBusy) return;
       checkBusy = true; el.btnCheck.disabled = true;
-      try { await runCheckInner(); } finally { checkBusy = false; el.btnCheck.disabled = false; }
+      await holdScreen();
+      try { await runCheckInner(); } finally { releaseScreen(); checkBusy = false; el.btnCheck.disabled = false; }
     }
     async function runCheckInner() {
       const rawQ = el.textQ.value.trim();

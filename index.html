@@ -935,9 +935,9 @@
     const AI_FALLBACK = 'gemini-3.6-flash';   // 3.5が混み合っている・見つからないときの予備
     const AI_BASE = 'https://testtest-relay.claudeyouakaunto.workers.dev';   // Cloudflare Workers の中継サーバー（Geminiのキーはここに保管）
     const AI_KEY_STORAGE = 'tt_gemini_key';
-    const AI_MAX_CHARS = 30000;
+    const AI_MAX_CHARS = 60000;
     const TICKET_BUY_URL = 'https://example.com/tickets';   // チケット販売ページ（BOOTH・noteなど）のURLに差し替える
-    const MAX_IMAGES_PER_CHECK = 10;   // 1回のAIチェックで読み取れる画像（PDFのページ）の最大数。Workersの MAX_IMAGES と同じ値にする
+    const MAX_IMAGES_PER_CHECK = 1000;   // 1回のAIチェックで読み取れる画像（PDFのページ）の最大数。実質の歯止めは、チケットの残高（Workers側の1回あたり10枚の上限は、画面が1枚ずつ送るので影響しない）
     const AI_IMG_MAX_PX = 1600;        // AIに送る画像の長辺（px）。文字が読みにくいときは 2000 などに上げる
     const AI_IMG_QUALITY = 0.82;       // AIに送る画像のJPEG品質
     const AI_CONCURRENCY = 1;          // 同時に送る数。残高の書き換えが重ならないよう、1にしておく

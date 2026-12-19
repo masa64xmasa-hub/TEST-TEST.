@@ -523,7 +523,7 @@
       <p id="progress-text" class="text-sm font-bold text-indigo-800">解析を実行中です...</p>
       <p class="text-xs text-indigo-600">画像を読み取る場合、初回は日本語OCRデータの読み込みに数十秒かかることがあります。</p>
       <p class="text-xs text-rose-600 font-bold">処理が終わるまで、この画面を開いたままにしてください（別のアプリに切り替えたり、画面を閉じたりすると、止まります）。</p>
-      <p id="progress-survey" class="hidden text-xs text-indigo-700 pt-1">待ち時間のあいだに、よろしければ<a data-survey href="#" target="_blank" rel="noopener" class="font-bold underline">1分のアンケート</a>にご協力ください。<button id="progress-survey-off" type="button" class="ml-2 text-indigo-400 hover:text-indigo-700 underline">今回は表示しない</button></p>
+      <p id="progress-survey" class="hidden text-xs text-indigo-700 pt-1">アンケートは、処理が終わってから、お願いします（結果の下にリンクを出します）。</p>
       <div class="w-full max-w-md mx-auto bg-indigo-200 rounded-full h-2.5 overflow-hidden">
         <div id="progress-bar" class="bg-indigo-600 h-2.5 rounded-full transition-all duration-300" style="width: 30%"></div>
       </div>
@@ -564,6 +564,7 @@
 
         <p id="ignore-note" class="no-print hidden text-xs text-slate-500"></p>
         <div id="issues-list" class="space-y-3"></div>
+        <p id="result-survey" class="no-print text-xs text-slate-600 pt-3 border-t border-slate-100">お役に立てましたか？ <a data-survey href="#" target="_blank" rel="noopener" class="hidden font-bold text-amber-700 underline">アンケート（1分）</a> にご協力ください。</p>
       </div>
 
       <!-- 設問対比テーブル -->

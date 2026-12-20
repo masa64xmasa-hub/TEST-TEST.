@@ -523,6 +523,7 @@
       <p id="progress-text" class="text-sm font-bold text-indigo-800">解析を実行中です...</p>
       <p class="text-xs text-indigo-600">画像を読み取る場合、初回は日本語OCRデータの読み込みに数十秒かかることがあります。</p>
       <p class="text-xs text-rose-600 font-bold">処理が終わるまで、この画面を開いたままにしてください（別のアプリに切り替えたり、画面を閉じたりすると、止まります）。</p>
+      <p><button id="btn-ai-cancel" type="button" class="text-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold px-4 py-1.5 rounded-lg">処理を中止する</button></p>
       <p id="progress-survey" class="hidden text-xs text-indigo-700 pt-1">アンケートは、処理が終わってから、お願いします（結果の下にリンクを出します）。</p>
       <div class="w-full max-w-md mx-auto bg-indigo-200 rounded-full h-2.5 overflow-hidden">
         <div id="progress-bar" class="bg-indigo-600 h-2.5 rounded-full transition-all duration-300" style="width: 30%"></div>
@@ -942,6 +943,8 @@
     const MAX_IMAGES_PER_CHECK = 1000;   // 1回のAIチェックで読み取れる画像（PDFのページ）の最大数。実質の歯止めは、チケットの残高（Workers側の1回あたり10枚の上限は、画面が1枚ずつ送るので影響しない）
     const AI_IMG_MAX_PX = 1600;        // AIに送る画像の長辺（px）。文字が読みにくいときは 2000 などに上げる
     const AI_IMG_QUALITY = 0.82;       // AIに送る画像のJPEG品質
+    const AI_TIMEOUT_MS = 240000;        // 1回の返事を待つ時間の上限（画像の読み取りは時間がかかるため、長めにする）
+    let aiCancel = false, aiCurrentCtl = null, aiNote = '';   // 中止の指示、いま送っている通信、画面に出す補足（再試行など）
     const AI_CONCURRENCY = 1;          // 同時に送る数。残高の書き換えが重ならないよう、1にしておく
     const aiTicket = { remaining: null, expiresAt: '' };
     const aiEl = {
@@ -1000,9 +1003,11 @@
       let lastErr = null;
       for (const model of models) {
         for (let attempt = 0; attempt < 3; attempt++) {
+          if (aiCancel) throw new Error('中止しました。');
           if (attempt > 0) { if (onRetry) onRetry(attempt); await new Promise(r => setTimeout(r, attempt * 3000)); }
           const ctl = new AbortController();
-          const timer = setTimeout(() => ctl.abort(), 90000);
+          aiCurrentCtl = ctl;
+          const timer = setTimeout(() => ctl.abort(), AI_TIMEOUT_MS);
           let res, data = null;
           try {
             res = await fetch(AI_BASE + '/models/' + model + ':generateContent', {
@@ -1019,6 +1024,7 @@
           } catch (e) {
             const slow = ctl.signal.aborted;
             clearTimeout(timer);
+            if (aiCancel) throw new Error('中止しました。');
             lastErr = new Error(slow ? 'Geminiからの返事が遅いため止めました。時間をおいてもう一度お試しください。' : '中継サーバーにつなげませんでした。ネットワークや拡張機能（広告ブロックなど）を確認してください。運営者の方は、中継サーバーの ALLOWED_ORIGIN（許可するサイト）の設定も確認してください。');
             continue;
           }
@@ -1034,6 +1040,7 @@
           }
           lastErr = new Error(geminiError(res.status, data && data.error && data.error.message));
           if (res.status === 402 && data && data.error && typeof data.error.remaining === 'number') aiTicket.remaining = data.error.remaining;
+          if (res.status === 400 && cfg && cfg.thinkingConfig && /thinking/i.test(String((data && data.error && data.error.message) || ''))) { delete cfg.thinkingConfig; attempt--; continue; }   // 思考の設定に対応しないモデルのときは、設定を外してやり直す
           if (res.status === 404) break;                                   // このモデルは使えない：次のモデルへ
           if (![429, 500, 502, 503, 504].includes(res.status)) throw lastErr;   // キー・内容の誤りは、やり直しても直らない
         }
@@ -1195,7 +1202,7 @@
         ? 'この画像は、解答用紙です。設問番号・配点・枠の見出し（「記号」「語句」など）を、上から下、左から右の順に、1行ずつ書き起こしてください。'
         : 'この画像のテスト問題を、上のルールで書き起こしてください。';
       return withAiSlot(async () => {
-        const raw = await callGeminiText(aiKey(), system, [part, { text: prompt }], { maxOutputTokens: 16384 });
+        const raw = await callGeminiText(aiKey(), system, [part, { text: prompt }], { maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: 'low' } }, n => { aiNote = '（再試行 ' + n + '回目）'; });
         return raw.replace(/^```[a-z]*\s*|\s*```$/g, '').trim();
       });
     }
@@ -2486,6 +2493,7 @@
     }
 
     // 画面をスリープさせない（処理中だけ）。別のアプリに切り替えると、iPadが処理を止めるため、戻ったときに案内を出す
+    document.getElementById('btn-ai-cancel').addEventListener('click', () => { aiCancel = true; if (aiCurrentCtl) aiCurrentCtl.abort(); showToast('処理を中止しています…（読み取り済みのページは、残ります）'); });
     let wakeLock = null, wakeWanted = 0, hiddenWhileBusy = false;
     async function acquireWake() {
       try {
@@ -2527,8 +2535,12 @@
           if (todo[i].preText) {
             text = todo[i].preText; // PDFの文字情報をそのまま使う（OCR不要）
           } else {
-            el.progressText.textContent = `${label}の画像（${i + 1}/${todo.length}枚目）から${useAi ? 'AIで' : ''}文字を読み取り中...`;
-            const res = await ocrRecognize(todo[i].dataUrl, useAi ? { table: target === 'answer', ai: true } : { table: target === 'answer' });
+            const baseMsg = `${label}の画像（${i + 1}/${todo.length}枚目）から${useAi ? 'AIで' : ''}文字を読み取り中`;
+            aiNote = ''; const t0 = Date.now();
+            el.progressText.textContent = baseMsg + '...';
+            const tick = setInterval(() => { el.progressText.textContent = baseMsg + aiNote + '（経過 ' + Math.floor((Date.now() - t0) / 1000) + '秒）'; }, 1000);
+            let res;
+            try { res = await ocrRecognize(todo[i].dataUrl, useAi ? { table: target === 'answer', ai: true } : { table: target === 'answer' }); } finally { clearInterval(tick); }
             text = (res.data.text || '').split(/\r?\n/).filter(l => l.trim()).join('\n');
             structure = res.data.structure || '';
             text = `※読み取り方法：${state.ocrNote || '不明'}（版 2026-12-02f）\n` + text;   // どの方法で読んだかを、読み取り結果の先頭に残す
@@ -2563,6 +2575,7 @@
           return;
         }
         if (btn.disabled) return;
+        aiCancel = false;
         btn.disabled = true;
         if (isAiMode() && aiKey() && !(await aiPreflight(estimateForTarget(target)))) { btn.disabled = false; return; }
         btn.disabled = true;
@@ -4859,6 +4872,7 @@
     let checkBusy = false;
     async function runCheck() {   // 実行中は、ボタンを無効にして、連打による二重実行（チケットの二重消費）を防ぐ
       if (checkBusy) return;
+      aiCancel = false;
       checkBusy = true; el.btnCheck.disabled = true;
       await holdScreen();
       try { await runCheckInner(); } finally { releaseScreen(); checkBusy = false; el.btnCheck.disabled = false; }
